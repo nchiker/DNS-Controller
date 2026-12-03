@@ -243,7 +243,7 @@ private fun copy(ctx: Context, text: String) { ctx.getSystemService(ClipboardMan
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(t.name, fontWeight = FontWeight.Bold)
-                        Text(profileText(t.profile) + if (t.matchBssid) " · this router" else "", style = MaterialTheme.typography.bodyMedium)
+                        Text((if (!t.name.equals(t.ssid, true)) "Wi-Fi \"${t.ssid}\" · " else "") + profileText(t.profile) + if (t.matchBssid) " · this router" else "", style = MaterialTheme.typography.bodyMedium)
                     }
                     Switch(t.enabled, { vm.saveTrusted(t.copy(enabled = it)) })
                     IconButton({ editing = t }) { Icon(Icons.Default.Edit, "Edit") }
