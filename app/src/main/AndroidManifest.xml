@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- Manual "Check for updates": hands a downloaded, signature-checked update to Android's installer (the person confirms). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Android releases the Wi-Fi name (SSID/BSSID) only to apps holding location permission, even on Android 13+
          (verified on a Pixel 4a, Android 13: NEARBY_WIFI_DEVICES alone still returns <unknown ssid>).
          Foreground fine location only, never background, and the app never reads the device location. -->
@@ -40,6 +42,7 @@
         <!-- Fired by the system (registerNetworkCallback with a PendingIntent), also when our process is not running. -->
         <receiver android:name=".system.NetworkChangeReceiver" android:exported="false" />
         <receiver android:name=".system.OverrideExpiryReceiver" android:exported="false" />
+        <receiver android:name=".update.InstallResultReceiver" android:exported="false" />
         <receiver android:name=".system.BootReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

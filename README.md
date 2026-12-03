@@ -101,3 +101,7 @@ Add the tile labelled **DNS** from the Quick Settings editor. Each tap cycles Au
 ## Version
 
 `versionName` 0.1.0 (`app/build.gradle.kts`). The repository has no licence file yet.
+
+## Updates
+
+Settings → Updates → **Check for updates** reads the latest release of `nchiker/DNS-Controller` on GitHub (only when you tap), downloads the `.apk`, checks it (checksum, same package, higher versionCode, same signing key) and hands it to Android's installer, which asks you to confirm. Settings and trusted networks are kept. To publish one: raise `versionCode`/`versionName` in `app/build.gradle.kts`, run `scripts/build.sh`, then `gh release create vX.Y.Z dist/dns-controller-release.apk --notes-file NOTES.md`. A debug build cannot update to a release build (different key); uninstall it first.

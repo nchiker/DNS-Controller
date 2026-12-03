@@ -84,6 +84,11 @@ class SyncAndVerifyTest {
     }
     @Test fun nothingMeansNone() = assertEquals(Transport.NONE, TransportPicker.pick(emptyList()).first)
 
+    @Test fun versionComparison() {
+        assertTrue(Versions.isNewer("v0.2.0", "0.1.0")); assertTrue(Versions.isNewer("0.10.0", "0.9.9")); assertTrue(Versions.isNewer("v1.0", "0.9.9"))
+        assertFalse(Versions.isNewer("v0.1.0", "0.1.0")); assertFalse(Versions.isNewer("0.1.0", "0.2.0")); assertFalse(Versions.isNewer("latest", "0.1.0"))
+    }
+
     // ---- persistence codecs
     @Test fun codecRoundTrips() {
         val t = listOf(TrustedNetwork("1", "Home", "H", "aa:bb", true, false, "n")); assertEquals(t, Codec.trusted(Codec.enc(t)))

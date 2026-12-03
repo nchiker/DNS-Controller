@@ -402,6 +402,8 @@ private fun copy(ctx: Context, text: String) { ctx.getSystemService(ClipboardMan
             Button({ vm.saveApiKey(key); key = "" }, enabled = key.isNotBlank()) { Text("Save key") }
         }
         HorizontalDivider()
+        HorizontalDivider()
+        UpdateSection()
         Text("DNS Controller ${BuildConfig.VERSION_NAME}. No analytics. Data goes only to AdGuard when you sync.", style = MaterialTheme.typography.bodySmall)
     }
 }
@@ -415,4 +417,27 @@ private fun copy(ctx: Context, text: String) { ctx.getSystemService(ClipboardMan
     OutlinedTextField(t, { t = it },
         label = { Text(label) }, singleLine = true, isError = !DomainRules.isValid(t),
         modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused && DomainRules.isValid(t) && t.trim().lowercase() != value) onCommit(DomainRules.normalize(t)!!) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+}
+
+@Composable private fun UpdateSection() {
+    val ctx = LocalContext.current
+    val up = (ctx.applicationContext as app.dnscontroller.DnsApp).updater
+    val st = up.state
+    Text("Updates", style = MaterialTheme.typography.titleMedium)
+    Text("Version ${up.installedVersion}")
+    when (st) {
+        is app.dnscontroller.update.UpdateState.Idle -> OutlinedButton({ up.check() }) { Text("Check for updates") }
+        is app.dnscontroller.update.UpdateState.Checking -> Text("Checking…")
+        is app.dnscontroller.update.UpdateState.UpToDate -> { Text("You have the newest version."); OutlinedButton({ up.check() }) { Text("Check again") } }
+        is app.dnscontroller.update.UpdateState.Available -> { Text("Version ${st.version} is available."); if (st.notes.isNotBlank()) Text(st.notes, style = MaterialTheme.typography.bodySmall, maxLines = 6); Button({ up.download() }) { Text("Download") } }
+        is app.dnscontroller.update.UpdateState.Downloading -> Text("Downloading ${st.percent}%")
+        is app.dnscontroller.update.UpdateState.Ready -> { Text("Version ${st.version} downloaded and checked."); Button({ up.install(ctx) }) { Text("Install") } }
+        is app.dnscontroller.update.UpdateState.Installing -> Text("Waiting for Android to confirm…")
+        is app.dnscontroller.update.UpdateState.NeedsPermission -> {
+            Text(if (st.opened) "Allow DNS Controller to install apps, come back, then tap Install." else "Android needs you to allow this app to install updates.")
+            Button({ up.install(ctx) }) { Text(if (st.opened) "Install" else "Allow") }
+        }
+        is app.dnscontroller.update.UpdateState.Failed -> { Text(st.reason); OutlinedButton({ up.reset() }) { Text("OK") } }
+    }
+    Text("Used only when you tap. Your settings are kept.", style = MaterialTheme.typography.bodySmall)
 }
