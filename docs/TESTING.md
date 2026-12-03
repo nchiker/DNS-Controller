@@ -124,3 +124,8 @@ Accepted and documented: name-only trust is spoofable by a network with the same
 ## Checks wording and Home trim (v0.1.4, 2026-12-03)
 - Owner found Checks showed "Configured only, not verified" and "want off, have off" on a trusted Wi-Fi where DNS is intentionally off. Now: "DNS is off here, as intended. Nothing to verify.", "Private DNS as planned: Planned: off. Now: off.", "Private DNS is off". Verified on the 10a. Summary names the provider (Control D / AdGuard) instead of always AdGuard.
 - Home with the DNS permission missing now shows only the status, one setup card and the Network row. Not yet checked on a device (needs the permission revoked on a test phone).
+
+## Ad-blocking probe (v0.1.5, 2026-12-03)
+- Probe domain is now doubleclick.net (blocked by AdGuard and Control D p2). The old ad.doubleclick.net is not on Control D p2's list.
+- Control D free DoH must be queried as https://freedns.controld.com/p2 (path); the p2.freedns host form returns unfiltered answers. DoT (p2.freedns.controld.com:853) is correct and verified.
+- Android keeps old DNS answers for a few minutes after a provider switch; a stale "ad not blocked" clears on its own (seen on the 10a, Control D to AdGuard).

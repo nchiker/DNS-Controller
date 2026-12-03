@@ -105,10 +105,10 @@ class Verifier(private val ctx: Context) {
         out += CheckResult("Lookup works (example.com)", res, if (a != null) a.joinToString { it.hostAddress ?: "?" } else why)
         // Filtering probe: only meaningful when we expect filtering.
         out += CheckResult("Ad-blocking test", Check.UNKNOWN, "informational").let {
-            val (ad, w) = resolve("ad.doubleclick.net")
+            val (ad, w) = resolve("doubleclick.net")
             val blocked = VerdictLogic.looksBlocked(ad)
             it.copy(result = if (host != null && host.equals(app.dnscontroller.core.Defaults.UNFILTERED, true)) Check.NA else if (blocked) Check.PASS else Check.UNKNOWN,
-                detail = if (host == null) (if (blocked) "Ad blocked by this network's own DNS" else "Ad not blocked by this network's DNS") else if (blocked) "Ad blocked (consistent with filtering)" else "Ad not blocked (this server may not block it)")
+                detail = if (host == null) (if (blocked) "Ad blocked by this network's own DNS" else "Ad not blocked by this network's DNS") else if (blocked) "Ad blocked (consistent with filtering)" else "Not blocked. If you just switched provider, Android may keep the old answer for a few minutes: run again later.")
         }
         if (net.vpnActive) out += CheckResult("VPN and DNS", if (os?.privateDnsActive == true) Check.PASS else Check.UNKNOWN,
             if (applyDuringVpn) "Applied, but VPN DNS may win" else "VPN DNS used; AdGuard can't be verified")
