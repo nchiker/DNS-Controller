@@ -25,7 +25,7 @@ All code is under `app/src/main/kotlin/app/dnscontroller/`.
 | `system/StatusKind.kt` | Maps `Status` to the labels shown in the UI and tile. |
 | `ui/MainActivity.kt`, `ui/MainViewModel.kt`, `ui/Theme.kt` | Compose UI: tabs Home, Networks, Sites, Checks, Settings. |
 
-Debug-only: `app/src/debug/kotlin/app/dnscontroller/DebugReceiver.kt`, declared in `app/src/debug/AndroidManifest.xml`. It is not in the release APK.
+Debug-only: `app/src/debug/kotlin/app/dnscontroller/DebugReceiver.kt`, declared in `app/src/debug/AndroidManifest.xml`. It is not in the release APK. It requires the `DUMP` permission, so only adb can send it.
 
 ## Decision flow
 
@@ -91,7 +91,7 @@ Rules are per DNS server in AdGuard (`/oapi/v1/dns_servers/{id}/settings`, field
 
 1. Reads the server's current user rules.
 2. Replaces only the block between `! --- DNS Controller exceptions begin (managed, do not edit) ---` and `! --- DNS Controller exceptions end ---`, keeping all other rules.
-3. Writes the rules with `enabled=true`.
+3. Writes the rules back keeping the account's own on/off switch. If custom rules are switched off in AdGuard, or the app's marked block is damaged, the sync stops with an error and nothing is reported active.
 4. Reads them back and compares the list and the enabled flag. A mismatch is an error.
 
 Exceptions are shown as "active" only when:

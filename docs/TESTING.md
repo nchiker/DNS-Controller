@@ -95,3 +95,8 @@ Note on 9: `am kill` only works on a background process. Press Home before runni
 2. The release APK has no test receiver: `unzip -l dist/dns-controller-release.apk | grep -i debugreceiver` should print nothing. The class lives only in the debug source set.
 3. Install, grant, and run the Checks screen. Expect VERIFIED for the personal or public hostname in use.
 4. Restore original settings, then Resume control, and confirm the state returns to the policy.
+
+## Security review (2026-12-03)
+
+Reviewed read-only by an Opus agent. Fixed: Home/tile "Protected" now also needs a validated network (checked on the 4a: a mistyped hostname shows "Failed checks"); the debug-only receiver needs `DUMP`; a Wi-Fi without working internet no longer counts as the transport; the address match never overrides "This router only"; a VPN starting on trusted Wi-Fi makes the app undo its own "DNS off"; sync keeps the account's own rules switch, aborts on a damaged marked block and survives malformed responses; the tile asks to unlock first; host fields save only on blur; redirects are not followed.
+Accepted and documented: name-only trust is spoofable by a network with the same name (use "This router only"); a bypass may end a few minutes late when Android denies exact alarms; Checks lookups example.com and ad.doubleclick.net through the active resolver.

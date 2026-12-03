@@ -36,7 +36,7 @@ The debug build also contains a test-only broadcast receiver. The release build 
 ## Install
 
 ```sh
-scripts/install.sh [debug|release] [adb-serial]
+scripts/install.sh [release|debug] [adb-serial]
 ```
 
 This runs `adb install -r` on the chosen APK, then `scripts/grant-permission.sh`. Pass the serial if more than one device is attached. `ADB` can override the `adb` binary.
