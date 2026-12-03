@@ -4,6 +4,22 @@ Android app (`app.dnscontroller`) that switches the phone's Private DNS between 
 
 It does not run a VPN and has no foreground service. It changes two system settings, `Settings.Global` `private_dns_mode` and `private_dns_specifier`, and reacts to network and settings changes through system callbacks.
 
+## Download
+
+**[⬇ Download the latest APK](https://github.com/nchiker/DNS-Controller/releases/latest/download/dns-controller.apk)** (`dns-controller.apk`, always the newest release). Release notes and older versions: [Releases](https://github.com/nchiker/DNS-Controller/releases).
+
+First install:
+
+1. Open the link on the phone (or copy the file to it) and install it. Android asks you to allow installs from your browser or file manager.
+2. Grant the DNS permission once from a computer with `adb` (USB debugging on):
+   ```sh
+   adb shell pm grant app.dnscontroller android.permission.WRITE_SECURE_SETTINGS
+   ```
+   The app shows this command on its Home screen until it is done. See [One-time permission grant](#one-time-permission-grant).
+3. Open DNS Controller and follow [First run](#first-run).
+
+Later updates install from inside the app (Settings → Updates).
+
 Documentation:
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the code is organised and how a change flows through it.
@@ -104,7 +120,7 @@ Add the tile labelled **DNS** from the Quick Settings editor. Each tap cycles Au
 
 ## Updates
 
-Settings → Updates → **Check for updates** reads the latest release of `nchiker/DNS-Controller` on GitHub (only when you tap), downloads the `.apk`, checks it (checksum, same package, higher versionCode, same signing key) and hands it to Android's installer, which asks you to confirm. Settings and trusted networks are kept. To publish one: raise `versionCode`/`versionName` in `app/build.gradle.kts`, run `scripts/build.sh`, then `gh release create vX.Y.Z dist/dns-controller-release.apk --notes-file NOTES.md`. A debug build cannot update to a release build (different key); uninstall it first.
+Settings → Updates → **Check for updates** reads the latest release of `nchiker/DNS-Controller` on GitHub (only when you tap), downloads the `.apk`, checks it (checksum, same package, higher versionCode, same signing key) and hands it to Android's installer, which asks you to confirm. Settings and trusted networks are kept. To publish one: raise `versionCode`/`versionName` in `app/build.gradle.kts`, run `scripts/build.sh`, then `scripts/release.sh vX.Y.Z NOTES.md`. It uploads the APK as `dns-controller.apk`, so the Download link above always points at the newest release. A debug build cannot update to a release build (different key); uninstall it first.
 
 ## Extras (v0.1.0)
 - **First-run setup**: one short step at a time (DNS permission with auto-detect, Wi-Fi name, alerts, test).
