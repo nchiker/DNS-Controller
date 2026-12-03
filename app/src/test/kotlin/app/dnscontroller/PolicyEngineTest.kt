@@ -52,5 +52,16 @@ class PolicyEngineTest {
         // A visible, different name beats a matching fingerprint.
         assertNull(TrustedMatcher.match(listOf(fpNet), "Cafe", null, "gw=1.1.1.1;net=1.1.1.0/24"))
     }
+    @Test fun profilesPerNetwork() {
+        fun go(pf: NetProfile) = d(NetworkSnapshot(Transport.WIFI, ssid = "HomeNet"), list = listOf(home.copy(profile = pf)))
+        assertEquals(DnsConfig.OFF, go(NetProfile.OFF).desired)
+        assertEquals(DnsConfig.host(Defaults.FILTERING), go(NetProfile.FILTERING).desired)
+        assertEquals(DnsConfig.host(Defaults.FAMILY), go(NetProfile.FAMILY).desired)
+        assertEquals(DnsConfig.host(Defaults.UNFILTERED), go(NetProfile.UNFILTERED).desired)
+        assertEquals(Reason.NETWORK_PROFILE, go(NetProfile.FAMILY).reason)
+        assertEquals(Reason.TRUSTED_WIFI, go(NetProfile.OFF).reason)
+    }
+    @Test fun manualOverrideStillBeatsProfile() = assertEquals(DnsConfig.host(Defaults.UNFILTERED),
+        d(NetworkSnapshot(Transport.WIFI, ssid = "HomeNet"), Override(OperatingMode.BYPASS, null), list = listOf(home.copy(profile = NetProfile.FAMILY))).desired)
     @Test fun deterministic() { val n = NetworkSnapshot(Transport.WIFI, ssid = "Cafe"); assertEquals(d(n), d(n)) }
 }

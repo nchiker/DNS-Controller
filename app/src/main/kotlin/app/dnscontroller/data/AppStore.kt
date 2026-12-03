@@ -72,7 +72,7 @@ object Codec {
 
     fun enc(s: AppSettings) = JSONObject().put("f", s.filteringHost).put("u", s.unfilteredHost).put("fam", s.familyHost)
         .put("useFam", s.useFamily).put("vpn", s.applyDuringVpn).put("ctl", s.controlEnabled)
-        .put("enf", s.enforceAgainstExternalChange).put("tile", s.tileBypassMinutes).toString()
+        .put("enf", s.enforceAgainstExternalChange).put("tile", s.tileBypassMinutes).put("alert", s.alertOnFailure).put("onb", s.onboarded).toString()
 
     fun settings(s: String?): AppSettings {
         val d = AppSettings()
@@ -85,18 +85,18 @@ object Codec {
                 familyHost = o.optString("fam", d.familyHost).ifBlank { d.familyHost },
                 useFamily = o.optBoolean("useFam", false), applyDuringVpn = o.optBoolean("vpn", false),
                 controlEnabled = o.optBoolean("ctl", true), enforceAgainstExternalChange = o.optBoolean("enf", true),
-                tileBypassMinutes = o.optInt("tile", 60),
+                tileBypassMinutes = o.optInt("tile", 60), alertOnFailure = o.optBoolean("alert", true), onboarded = o.optBoolean("onb", false),
             )
         } catch (e: Exception) { d }
     }
 
     fun enc(l: List<TrustedNetwork>) = JSONArray(l.map {
         JSONObject().put("id", it.id).put("name", it.name).put("ssid", it.ssid).put("bssid", it.bssid ?: JSONObject.NULL)
-            .put("mb", it.matchBssid).put("en", it.enabled).put("notes", it.notes).put("fp", it.fingerprint ?: JSONObject.NULL).put("fpm", it.fpMatch)
+            .put("mb", it.matchBssid).put("en", it.enabled).put("notes", it.notes).put("fp", it.fingerprint ?: JSONObject.NULL).put("fpm", it.fpMatch).put("pf", it.profile.name)
     }).toString()
     fun trusted(s: String?) = arr(s) {
         TrustedNetwork(it.getString("id"), it.getString("name"), it.getString("ssid"), it.optStr("bssid"),
-            it.optBoolean("mb"), it.optBoolean("en", true), it.optString("notes", ""), it.optStr("fp"), it.optBoolean("fpm"))
+            it.optBoolean("mb"), it.optBoolean("en", true), it.optString("notes", ""), it.optStr("fp"), it.optBoolean("fpm"), runCatching { NetProfile.valueOf(it.optString("pf")) }.getOrDefault(NetProfile.OFF))
     }
 
     fun encEx(l: List<ExceptionEntry>) = JSONArray(l.map {

@@ -49,7 +49,7 @@ class Coordinator(private val ctx: Context, val store: AppStore, private val clo
     private val cm = ctx.getSystemService(ConnectivityManager::class.java)
     private val alarms = ctx.getSystemService(AlarmManager::class.java)
 
-    private val _status = MutableStateFlow(Status())
+    private val _status = MutableStateFlow(Status(permission = controller.hasPermission()))
     val status: StateFlow<Status> = _status
 
     private var pending: Job? = null
@@ -57,6 +57,9 @@ class Coordinator(private val ctx: Context, val store: AppStore, private val clo
     private var lastApplied: DnsConfig? = null
     private val applyTimes = ArrayDeque<Long>()
     private val settleMs = 1200L
+    private val alerts = Alerts(ctx)
+    private var alertJob: Job? = null
+    private var alerted = false
 
     /** Schedule one evaluation after a short settle time. Triggers during the wait are absorbed: no rapid switching. */
     fun requestEvaluate(): Job {
@@ -99,6 +102,9 @@ class Coordinator(private val ctx: Context, val store: AppStore, private val clo
         } else if (desired == null) lastDesired = null
         if (desired != null && desired.sameAs(controller.current())) lastApplied = desired
         publish(net, if (desired != null && d.desired == null) Decision(desired, Reason.VPN_EXTERNAL_DNS) else d, ov, s, perm, err, external, conflict)
+        learnFingerprints(net)
+        handleAlert()
+        DnsWidget.update(ctx, _status.value)
         // The OS needs a moment to validate a new hostname; re-read its verdict once.
         scope.launch { delay(2500); refreshOnly() }
     }
@@ -110,6 +116,28 @@ class Coordinator(private val ctx: Context, val store: AppStore, private val clo
         _status.value = Status(net, d, actual, perm, a, os, ov, s, reader.canReadWifiName(), err, ext, conflict, clock.now())
     }
 
+    /** While the name is visible, remember each matching network's address fingerprint (used only if the person opts in). */
+    private suspend fun learnFingerprints(net: NetworkSnapshot) {
+        val fp = net.fingerprint ?: return; val ssid = TrustedMatcher.norm(net.ssid).takeIf { it.isNotEmpty() } ?: return
+        val list = store.trustedNow()
+        if (list.none { TrustedMatcher.norm(it.ssid) == ssid && it.fingerprint == null }) return
+        store.setTrusted(list.map { if (TrustedMatcher.norm(it.ssid) == ssid && it.fingerprint == null) it.copy(fingerprint = fp) else it })
+    }
+
+    /** Notify only if the problem is still there after a wait, so normal switching never alerts. */
+    private fun handleAlert() {
+        val st = _status.value
+        val kind = StatusKind.of(st)
+        val bad = kind == StatusKind.DNS_FAILURE || (kind == StatusKind.PERMISSION_MISSING && st.settings.controlEnabled && st.settings.onboarded)
+        if (!bad || !st.settings.alertOnFailure) { alertJob?.cancel(); if (alerted) { alerts.clear(); alerted = false }; return }
+        if (alerted || alertJob?.isActive == true) return
+        alertJob = scope.launch {
+            delay(25_000); refreshOnly()
+            val now = StatusKind.of(_status.value)
+            if (now == StatusKind.DNS_FAILURE || now == StatusKind.PERMISSION_MISSING) { alerts.show(now); alerted = true }
+        }
+    }
+
     /** Re-read system state without applying anything. */
     suspend fun refreshOnly() {
         val cur = _status.value
@@ -117,6 +145,7 @@ class Coordinator(private val ctx: Context, val store: AppStore, private val clo
         val actual = controller.current(); val os = verifier.osState()
         val a = VerdictLogic.assurance(d.desired, actual, os, Check.UNKNOWN, Check.UNKNOWN, cur.net.vpnActive, cur.settings.applyDuringVpn, osOnly = true)
         _status.value = cur.copy(actual = actual, os = os, assurance = a, permission = controller.hasPermission())
+        if (alerted && StatusKind.of(_status.value).healthy) { alerts.clear(); alerted = false }
     }
 
     // ---- user actions ----

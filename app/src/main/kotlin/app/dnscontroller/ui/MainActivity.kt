@@ -12,6 +12,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -60,16 +62,18 @@ private enum class Tab(val label: String, val icon: ImageVector) {
 @Composable
 private fun Root(vm: MainViewModel) {
     var tab by remember { mutableStateOf(Tab.HOME) }
+    val cfg by vm.settings.collectAsStateWithLifecycle()
     val msg by vm.message.collectAsStateWithLifecycle()
     val snack = remember { SnackbarHostState() }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refresh() }
     LaunchedEffect(msg) { msg?.let { snack.showSnackbar(it, duration = SnackbarDuration.Long); vm.message.value = null } }
     Scaffold(
         snackbarHost = { SnackbarHost(snack) },
-        bottomBar = { NavigationBar { Tab.entries.forEach { t ->
+        bottomBar = { if (cfg.onboarded) NavigationBar { Tab.entries.forEach { t ->
             NavigationBarItem(selected = tab == t, onClick = { tab = t }, icon = { Icon(t.icon, null) }, label = { Text(t.label) }) } } },
     ) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
+            if (!cfg.onboarded) { SetupScreen(vm); return@Box }
             when (tab) {
                 Tab.HOME -> HomeScreen(vm)
                 Tab.NETWORKS -> NetworksScreen(vm)
@@ -109,6 +113,7 @@ private fun describe(st: Status): String {
         Reason.TRUSTED_WIFI -> "Trusted: \"${d.trusted?.name}\". DNS off."
         Reason.DISCONNECTED -> "Offline: filtering resumes when back."
         Reason.OTHER_NETWORK -> "Other network: filtering."
+        Reason.NETWORK_PROFILE -> "\"${d.trusted?.name}\": " + when (d.trusted?.profile) { NetProfile.FAMILY -> "family filtering."; NetProfile.UNFILTERED -> "unfiltered."; else -> "filtering." }
         Reason.VPN_EXTERNAL_DNS -> "VPN active. Its DNS is used; AdGuard can't be verified."
     }
 }
@@ -231,50 +236,66 @@ private fun copy(ctx: Context, text: String) { ctx.getSystemService(ClipboardMan
     var adding by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<TrustedNetwork?>(null) }
     Page {
-        Text("Trusted Wi-Fi", style = MaterialTheme.typography.headlineSmall)
+        Text("Wi-Fi networks", style = MaterialTheme.typography.headlineSmall)
         Text("Private DNS is off on trusted Wi-Fi. Elsewhere it filters.")
         Button({ adding = true }, Modifier.fillMaxWidth().heightIn(min = 56.dp), enabled = st.net.isWifi && st.net.ssid != null) {
             Icon(Icons.Default.Add, null); Spacer(Modifier.width(8.dp)); Text("Trust current network")
         }
         if (!(st.net.isWifi && st.net.ssid != null)) Text(if (st.net.isWifi) "Wi-Fi name hidden (see Home)." else "Join the Wi-Fi to trust first.", style = MaterialTheme.typography.bodySmall)
-        if (list.isEmpty()) Text("No trusted networks yet.")
+        if (list.isEmpty()) Text("No networks yet.")
         list.forEach { t ->
-            ElevatedCard(Modifier.fillMaxWidth()) { Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).also { }) {
-                    Text(t.name, fontWeight = FontWeight.Bold); Text("SSID ${t.ssid}")
-                    Text(if (t.matchBssid) "This router only" else "Any router with this name", style = MaterialTheme.typography.bodySmall)
-                    if (t.notes.isNotBlank()) Text(t.notes, style = MaterialTheme.typography.bodySmall)
+            val here = st.net.ssid != null && TrustedMatcher.norm(st.net.ssid) == TrustedMatcher.norm(t.ssid)
+            ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(t.name, fontWeight = FontWeight.Bold)
+                        Text(profileText(t.profile) + if (t.matchBssid) " · this router" else "", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Switch(t.enabled, { vm.saveTrusted(t.copy(enabled = it)) })
+                    IconButton({ editing = t }) { Icon(Icons.Default.Edit, "Edit") }
                 }
-                Switch(t.enabled, { vm.saveTrusted(t.copy(enabled = it)) })
-                IconButton({ editing = t }) { Icon(Icons.Default.Edit, "Edit") }
+                if (here && !t.matchBssid && st.net.bssid != null && t.enabled)
+                    TextButton({ vm.saveTrusted(t.copy(matchBssid = true, bssid = st.net.bssid)) }) { Text("Lock to this router") }
             } }
         }
     }
-    if (adding) NetworkDialog("Trust \"${st.net.ssid}\"", null, st.net.bssid != null, { adding = false }, canFp = st.net.fingerprint != null) { name, bssid, notes, fp ->
-        vm.addCurrentNetwork(name, bssid, notes, fp); adding = false }
-    editing?.let { t -> NetworkDialog("Edit network", t, true, { editing = null }, canFp = t.fingerprint != null, onDelete = { vm.deleteTrusted(t.id); editing = null }) { name, bssid, notes, fp ->
-        vm.saveTrusted(t.copy(name = name.ifBlank { t.ssid }, matchBssid = bssid && t.bssid != null, notes = notes, fpMatch = fp && t.fingerprint != null)); editing = null } }
+    if (adding) NetworkDialog("Trust \"${st.net.ssid}\"", null, st.net.bssid != null, { adding = false }, canFp = st.net.fingerprint != null) { name, bssid, notes, fp, pf ->
+        vm.addCurrentNetwork(name, bssid, notes, fp, pf); adding = false }
+    editing?.let { t -> NetworkDialog("Edit network", t, true, { editing = null }, canFp = t.fingerprint != null, onDelete = { vm.deleteTrusted(t.id); editing = null }) { name, bssid, notes, fp, pf ->
+        vm.saveTrusted(t.copy(name = name.ifBlank { t.ssid }, matchBssid = bssid && t.bssid != null, notes = notes, fpMatch = fp && t.fingerprint != null, profile = pf)); editing = null } }
 }
 
-@Composable private fun NetworkDialog(title: String, t: TrustedNetwork?, canBssid: Boolean, onDismiss: () -> Unit, canFp: Boolean = false, onDelete: (() -> Unit)? = null, onOk: (String, Boolean, String, Boolean) -> Unit) {
+private fun profileText(p: NetProfile) = when (p) { NetProfile.OFF -> "DNS off (trusted)"; NetProfile.FILTERING -> "Filtering"; NetProfile.FAMILY -> "Family filter"; NetProfile.UNFILTERED -> "Unfiltered" }
+
+@Composable private fun NetworkDialog(title: String, t: TrustedNetwork?, canBssid: Boolean, onDismiss: () -> Unit, canFp: Boolean = false, onDelete: (() -> Unit)? = null, onOk: (String, Boolean, String, Boolean, NetProfile) -> Unit) {
     var name by remember { mutableStateOf(t?.name ?: "") }
     var bssid by remember { mutableStateOf(t?.matchBssid ?: false) }
     var notes by remember { mutableStateOf(t?.notes ?: "") }
     var fp by remember { mutableStateOf(t?.fpMatch ?: false) }
+    var pf by remember { mutableStateOf(t?.profile ?: NetProfile.OFF) }
+    var more by remember { mutableStateOf(false) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text(title) },
-        confirmButton = { TextButton({ onOk(name, bssid, notes, fp) }) { Text("Save") } },
+        confirmButton = { TextButton({ onOk(name, bssid, notes, fp, pf) }) { Text("Save") } },
         dismissButton = { Row { onDelete?.let { TextButton(it) { Text("Delete") } }; TextButton(onDismiss) { Text("Cancel") } } },
-        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) { Text("This router only"); Text(if (canBssid) "Off = any router with this name" else "Not available here", style = MaterialTheme.typography.bodySmall) }
-                Spacer(Modifier.width(8.dp)); Switch(bssid, { bssid = it }, enabled = canBssid)
+            Text("DNS on this network")
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(NetProfile.OFF to "Off", NetProfile.FILTERING to "Filter", NetProfile.FAMILY to "Family", NetProfile.UNFILTERED to "Open").forEach { (p, l) ->
+                    FilterChip(pf == p, { pf = p }, { Text(l) }) }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) { Text("Also match by router address"); Text(if (canFp) "Works when Android hides the name. Less exact: common router addresses (192.168.x.1) match many networks." else "Not available for this network", style = MaterialTheme.typography.bodySmall) }
-                Spacer(Modifier.width(8.dp)); Switch(fp, { fp = it }, enabled = canFp)
+            TextButton({ more = !more }) { Text(if (more) "Fewer options" else "More options") }
+            if (more) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Text("This router only"); Text(if (canBssid) "Off = any router with this name" else "Not available here", style = MaterialTheme.typography.bodySmall) }
+                    Spacer(Modifier.width(8.dp)); Switch(bssid, { bssid = it }, enabled = canBssid)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Text("Also match by router address"); Text(if (canFp) "For when Android hides the name. Less exact: common router addresses (192.168.x.1) match many networks." else "Not available for this network", style = MaterialTheme.typography.bodySmall) }
+                    Spacer(Modifier.width(8.dp)); Switch(fp, { fp = it }, enabled = canFp)
+                }
+                OutlinedTextField(notes, { notes = it }, label = { Text("Notes (optional)") })
             }
-            OutlinedTextField(notes, { notes = it }, label = { Text("Notes (optional)") })
         } })
 }
 
@@ -365,46 +386,116 @@ private fun copy(ctx: Context, text: String) { ctx.getSystemService(ClipboardMan
 }
 
 // ---------------------------------------------------------------- settings
+@Composable private fun Section(title: String, summary: String = "", content: @Composable ColumnScope.() -> Unit) {
+    var open by rememberSaveable(title) { mutableStateOf(false) }
+    ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(horizontal = 16.dp)) {
+        Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { Text(title, fontWeight = FontWeight.Bold); if (summary.isNotEmpty() && !open) Text(summary, style = MaterialTheme.typography.bodySmall) }
+            Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
+        }
+        if (open) Column(Modifier.padding(bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+    } }
+}
+
 @Composable private fun SettingsScreen(vm: MainViewModel) {
     val s by vm.settings.collectAsStateWithLifecycle(); val sync by vm.sync.collectAsStateWithLifecycle()
     val hasKey by vm.hasApiKey.collectAsStateWithLifecycle(); val servers by vm.servers.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
+    val ctx = LocalContext.current
     var key by remember { mutableStateOf("") }
+    val notif = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> vm.updateSettings { it.copy(alertOnFailure = ok) } }
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { u ->
+        u?.let { ctx.contentResolver.openOutputStream(it)?.use { o -> o.write(vm.exportBackup().toByteArray()) }; vm.message.value = "Exported." } }
+    val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
+        u?.let { vm.importBackup(ctx.contentResolver.openInputStream(it)?.bufferedReader()?.use { r -> r.readText() }.orEmpty()) } }
     Page {
         Text("Settings", style = MaterialTheme.typography.headlineSmall)
-        Text("DNS provider", style = MaterialTheme.typography.titleMedium)
-        HostField("Filtering host (or your personal one)", s.filteringHost) { h -> vm.updateSettings { it.copy(filteringHost = h) } }
-        HostField("Bypass host", s.unfilteredHost) { h -> vm.updateSettings { it.copy(unfilteredHost = h) } }
-        HostField("Family", s.familyHost) { h -> vm.updateSettings { it.copy(familyHost = h) } }
-        ToggleRow("Use Family instead of Filtering", s.useFamily) { v -> vm.updateSettings { it.copy(useFamily = v) } }
-        Text("Your exceptions need your personal hostname. Public ones ignore them.", style = MaterialTheme.typography.bodySmall)
-        HorizontalDivider()
-        Text("Behaviour", style = MaterialTheme.typography.titleMedium)
-        ToggleRow("Undo changes by other apps", s.enforceAgainstExternalChange) { v -> vm.updateSettings { it.copy(enforceAgainstExternalChange = v) } }
-        ToggleRow("Apply during VPN (advanced)", s.applyDuringVpn) { v -> vm.updateSettings { it.copy(applyDuringVpn = v) } }
-        Text("Many VPNs ignore this, so AdGuard may still not apply.", style = MaterialTheme.typography.bodySmall)
-        Text("Tile bypass: ${s.tileBypassMinutes} min", Modifier.padding(top = 4.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf(15, 30, 60, 240).forEach { m ->
-            FilterChip(s.tileBypassMinutes == m, { vm.updateSettings { it.copy(tileBypassMinutes = m) } }, { Text(if (m < 60) "$m m" else "${m / 60} h") }) } }
-        HorizontalDivider()
-        Text("AdGuard sync (optional)", style = MaterialTheme.typography.titleMedium)
-        Text("Get a key in AdGuard → Settings → API keys. Stored encrypted.", style = MaterialTheme.typography.bodySmall)
-        if (hasKey) {
-            Text("Key saved.", fontWeight = FontWeight.Medium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton({ vm.loadServers() }, enabled = !busy) { Text("Test connection") }
-                OutlinedButton({ vm.clearApiKey() }) { Text("Remove key") } }
-            servers.forEach { sv -> FilterChip(sync.serverId == sv.id, { vm.chooseServer(sv) }, { Text(sv.name.ifBlank { sv.id }) }) }
-            if (sync.serverId.isNotEmpty()) Text("Server: ${sync.serverName.ifBlank { sync.serverId }}")
-            Text("Rules apply to every device on this server. Your other rules stay.", style = MaterialTheme.typography.bodySmall)
-        } else {
-            OutlinedTextField(key, { key = it }, label = { Text("API key") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false))
-            Button({ vm.saveApiKey(key); key = "" }, enabled = key.isNotBlank()) { Text("Save key") }
+        Section("DNS provider", s.filteringHost) {
+            HostField("Filtering host (or your personal one)", s.filteringHost) { h -> vm.updateSettings { it.copy(filteringHost = h) } }
+            HostField("Bypass host", s.unfilteredHost) { h -> vm.updateSettings { it.copy(unfilteredHost = h) } }
+            HostField("Family host", s.familyHost) { h -> vm.updateSettings { it.copy(familyHost = h) } }
+            ToggleRow("Use Family instead of Filtering", s.useFamily) { v -> vm.updateSettings { it.copy(useFamily = v) } }
+            Text("Your exceptions need your personal hostname. Public ones ignore them.", style = MaterialTheme.typography.bodySmall)
         }
-        HorizontalDivider()
-        HorizontalDivider()
-        UpdateSection()
-        Text("DNS Controller ${BuildConfig.VERSION_NAME}. No analytics. Data goes only to AdGuard when you sync.", style = MaterialTheme.typography.bodySmall)
+        Section("Behaviour", "Undo, VPN, tile") {
+            ToggleRow("Undo changes by other apps", s.enforceAgainstExternalChange) { v -> vm.updateSettings { it.copy(enforceAgainstExternalChange = v) } }
+            ToggleRow("Apply during VPN (advanced)", s.applyDuringVpn) { v -> vm.updateSettings { it.copy(applyDuringVpn = v) } }
+            Text("Many VPNs ignore this, so AdGuard may still not apply.", style = MaterialTheme.typography.bodySmall)
+            Text("Tile and widget bypass: ${s.tileBypassMinutes} min")
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf(15, 30, 60, 240).forEach { m ->
+                FilterChip(s.tileBypassMinutes == m, { vm.updateSettings { it.copy(tileBypassMinutes = m) } }, { Text(if (m < 60) "$m m" else "${m / 60} h") }) } }
+        }
+        Section("Alerts", if (s.alertOnFailure) "On" else "Off") {
+            ToggleRow("Tell me if DNS stops working", s.alertOnFailure) { v ->
+                if (v && android.os.Build.VERSION.SDK_INT >= 33 && ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) notif.launch(Manifest.permission.POST_NOTIFICATIONS)
+                else vm.updateSettings { it.copy(alertOnFailure = v) } }
+            Text("One notification, only if it stays broken.", style = MaterialTheme.typography.bodySmall)
+        }
+        Section("AdGuard sync", if (hasKey) "Key saved" else "Optional") {
+            Text("Get a key in AdGuard → Settings → API keys. Stored encrypted.", style = MaterialTheme.typography.bodySmall)
+            if (hasKey) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton({ vm.loadServers() }, enabled = !busy) { Text("Test connection") }
+                    OutlinedButton({ vm.clearApiKey() }) { Text("Remove key") } }
+                servers.forEach { sv -> FilterChip(sync.serverId == sv.id, { vm.chooseServer(sv) }, { Text(sv.name.ifBlank { sv.id }) }) }
+                if (sync.serverId.isNotEmpty()) Text("Server: ${sync.serverName.ifBlank { sync.serverId }}")
+                Text("Rules apply to every device on this server. Your other rules stay.", style = MaterialTheme.typography.bodySmall)
+            } else {
+                OutlinedTextField(key, { key = it }, label = { Text("API key") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false))
+                Button({ vm.saveApiKey(key); key = "" }, enabled = key.isNotBlank()) { Text("Save key") }
+            }
+        }
+        Section("Backup", "Export or import") {
+            Text("Networks, sites and settings. The API key is not included.", style = MaterialTheme.typography.bodySmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton({ export.launch("dns-controller-backup.json") }, Modifier.weight(1f)) { Text("Export") }
+                OutlinedButton({ import.launch(arrayOf("application/json", "text/*")) }, Modifier.weight(1f)) { Text("Import") }
+            }
+        }
+        Section("Updates", "Version ${BuildConfig.VERSION_NAME}") { UpdateSection() }
+        Text("No analytics. Data goes only to AdGuard when you sync.", style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+/** First run: one short step at a time. */
+@Composable private fun SetupScreen(vm: MainViewModel) {
+    val st by vm.status.collectAsStateWithLifecycle()
+    val rep by vm.report.collectAsStateWithLifecycle(); val busy by vm.busy.collectAsStateWithLifecycle()
+    val ctx = LocalContext.current
+    var step by remember { mutableStateOf(0) }
+    val total = 4
+    val loc = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { step = 2 }
+    val notif = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> vm.updateSettings { it.copy(alertOnFailure = ok) }; step = 3 }
+    LaunchedEffect(st.permission, step) { while (step == 0 && !st.permission) { kotlinx.coroutines.delay(2000); vm.refresh() }; if (step == 0 && st.permission) step = 1 }
+    val cmd = "adb shell pm grant ${ctx.packageName} android.permission.WRITE_SECURE_SETTINGS"
+    fun finish() { vm.updateSettings { it.copy(onboarded = true) } }
+    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text("Step ${step + 1} of $total", style = MaterialTheme.typography.labelLarge)
+        Spacer(Modifier.height(8.dp))
+        when (step) {
+            0 -> { Text("Allow DNS changes", style = MaterialTheme.typography.headlineMedium)
+                Text("One time, from a computer with USB debugging on:")
+                Text(cmd, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+                OutlinedButton({ copy(ctx, cmd) }) { Text("Copy command") }
+                Text(if (st.permission) "Done." else "Waiting…") }
+            1 -> { Text("Wi-Fi name", style = MaterialTheme.typography.headlineMedium)
+                Text("Lets the app recognise trusted networks. We never read your location.")
+                Button({ loc.launch(Manifest.permission.ACCESS_FINE_LOCATION) }, Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Allow") } }
+            2 -> { Text("Alerts", style = MaterialTheme.typography.headlineMedium)
+                Text("Get told if protection stops working.")
+                Button({ if (android.os.Build.VERSION.SDK_INT >= 33) notif.launch(Manifest.permission.POST_NOTIFICATIONS) else step = 3 }, Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Allow") } }
+            else -> { Text("Test", style = MaterialTheme.typography.headlineMedium)
+                Text("Check that AdGuard DNS works on this phone.")
+                Button({ vm.setMode(OperatingMode.PROTECTED); vm.runDiagnostics() }, Modifier.fillMaxWidth().heightIn(min = 56.dp), enabled = !busy && st.permission) { Text(if (busy) "Testing…" else "Run test") }
+                rep?.let { Text(when (it.assurance) { Assurance.VERIFIED -> "Verified: Android confirms AdGuard."; Assurance.FAILED -> "Failed. See Checks later."; else -> "Not confirmed yet. See Checks later." }, fontWeight = FontWeight.Bold) } }
+        }
+        Spacer(Modifier.weight(1f))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton({ finish() }) { Text("Skip setup") }
+            Spacer(Modifier.weight(1f))
+            if (step in 1..2) TextButton({ step += 1 }) { Text("Skip") }
+            if (step == 3) Button({ vm.setMode(OperatingMode.AUTOMATIC); finish() }) { Text("Done") }
+        }
     }
 }
 

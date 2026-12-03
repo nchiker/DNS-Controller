@@ -27,6 +27,7 @@ enum class StatusKind(val short: String, val headline: String, val healthy: Bool
                 Reason.TRUSTED_WIFI -> TRUSTED_WIFI
                 Reason.MANUAL_BYPASS -> BYPASSED
                 Reason.MANUAL_DISABLED -> DISABLED
+                Reason.NETWORK_PROFILE -> if (want?.specifier.equals(s.settings.unfilteredHost, true)) BYPASSED else if (s.assurance == Assurance.VERIFIED) PROTECTED else PROTECTED_UNVERIFIED
                 else -> if (s.assurance == Assurance.VERIFIED) PROTECTED else PROTECTED_UNVERIFIED
             }
         }

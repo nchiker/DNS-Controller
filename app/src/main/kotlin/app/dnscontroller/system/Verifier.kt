@@ -39,6 +39,7 @@ object VerdictLogic {
         val osMatches = os?.privateDnsActive == true &&
             (expected.mode != PrivateDnsMode.HOSTNAME || os.serverName.equals(expected.specifier, true))
         if (osMatches && osOnly) return if (os?.validated == true) Assurance.VERIFIED else Assurance.FAILED
+        if (osOnly && os != null && !os.validated) return Assurance.FAILED  // e.g. mistyped host: OS drops the active report and leaves the network unvalidated
         if (osMatches && tls == Check.PASS && resolves == Check.PASS) return Assurance.VERIFIED
         if (tls == Check.PASS) return Assurance.REACHABLE
         return Assurance.CONFIGURED

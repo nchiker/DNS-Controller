@@ -3,7 +3,7 @@ package app.dnscontroller.core
 enum class Reason {
     CONTROL_OFF, MANUAL_PROTECTED, MANUAL_BYPASS, MANUAL_DISABLED,
     CELLULAR, UNTRUSTED_WIFI, TRUSTED_WIFI, DISCONNECTED, OTHER_NETWORK,
-    VPN_EXTERNAL_DNS,
+    VPN_EXTERNAL_DNS, NETWORK_PROFILE,
 }
 
 /** [desired] null = leave the system as it is. */
@@ -55,7 +55,13 @@ object PolicyEngine {
         return when (net.transport) {
             Transport.WIFI -> {
                 val t = TrustedMatcher.match(trusted, net.ssid, net.bssid, net.fingerprint)
-                if (t != null) Decision(DnsConfig.OFF, Reason.TRUSTED_WIFI, t) else Decision(protect, Reason.UNTRUSTED_WIFI)
+                if (t == null) Decision(protect, Reason.UNTRUSTED_WIFI)
+                else when (t.profile) {
+                    NetProfile.OFF -> Decision(DnsConfig.OFF, Reason.TRUSTED_WIFI, t)
+                    NetProfile.FILTERING -> Decision(DnsConfig.host(settings.filteringHost), Reason.NETWORK_PROFILE, t)
+                    NetProfile.FAMILY -> Decision(DnsConfig.host(settings.familyHost), Reason.NETWORK_PROFILE, t)
+                    NetProfile.UNFILTERED -> Decision(bypass, Reason.NETWORK_PROFILE, t)
+                }
             }
             Transport.CELLULAR -> Decision(protect, Reason.CELLULAR)
             Transport.NONE -> Decision(protect, Reason.DISCONNECTED)

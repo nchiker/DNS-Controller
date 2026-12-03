@@ -89,6 +89,19 @@ class SyncAndVerifyTest {
         assertFalse(Versions.isNewer("v0.1.0", "0.1.0")); assertFalse(Versions.isNewer("0.1.0", "0.2.0")); assertFalse(Versions.isNewer("latest", "0.1.0"))
     }
 
+    @Test fun quickModeFailsWhenOsLeavesNetworkUnvalidated() {
+        val want = DnsConfig.host("dns.adguard-dns.com")
+        assertEquals(Assurance.FAILED, VerdictLogic.assurance(want, want, OsDnsState(false, null, false), Check.UNKNOWN, Check.UNKNOWN, false, false, osOnly = true))
+        assertEquals(Assurance.VERIFIED, VerdictLogic.assurance(want, want, OsDnsState(true, "dns.adguard-dns.com", true), Check.UNKNOWN, Check.UNKNOWN, false, false, osOnly = true))
+    }
+    @Test fun backupRoundTripWithoutSecrets() {
+        val d = app.dnscontroller.data.Backup.Data(AppSettings(filteringHost = "abc.d.adguard-dns.com", alertOnFailure = false),
+            listOf(TrustedNetwork("1", "H", "H", null, false, true, "n", "gw=1", true, NetProfile.FAMILY)), listOf(ExceptionEntry("e", "a.com", false, true, "x")))
+        val text = app.dnscontroller.data.Backup.encode(d)
+        assertEquals(d, app.dnscontroller.data.Backup.decode(text)); assertFalse(text.contains("apikey", true))
+        assertNull(app.dnscontroller.data.Backup.decode("{}")); assertNull(app.dnscontroller.data.Backup.decode("garbage"))
+    }
+
     // ---- persistence codecs
     @Test fun codecRoundTrips() {
         val t = listOf(TrustedNetwork("1", "Home", "H", "aa:bb", true, false, "n")); assertEquals(t, Codec.trusted(Codec.enc(t)))

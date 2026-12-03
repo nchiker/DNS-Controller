@@ -44,7 +44,8 @@ class DnsTileService : TileService() {
         val label = StatusKind.of(st)
         t.icon = Icon.createWithResource(this, R.drawable.ic_tile)
         t.label = "DNS: " + label.short
-        t.subtitle = label.tileDetail
+        val until = st.override?.expiresAt?.let { android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date(it)) }
+        t.subtitle = if (until != null) "Until $until" else label.tileDetail
         // Active only when the system really matches what we want (or is intentionally unmanaged).
         t.state = if (!st.permission) Tile.STATE_UNAVAILABLE else if (label.healthy) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         t.updateTile()

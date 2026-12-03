@@ -39,6 +39,9 @@ data class NetworkSnapshot(
     val isWifi get() = transport == Transport.WIFI
 }
 
+/** What a recognised Wi-Fi network gets. OFF is the classic "trusted" behaviour. */
+enum class NetProfile { OFF, FILTERING, FAMILY, UNFILTERED }
+
 data class TrustedNetwork(
     val id: String,
     val name: String,
@@ -52,6 +55,7 @@ data class TrustedNetwork(
     /** Opt-in: when Android hides the Wi-Fi name, recognise this network by [fingerprint]. */
     val fingerprint: String? = null,
     val fpMatch: Boolean = false,
+    val profile: NetProfile = NetProfile.OFF,
 )
 
 data class ExceptionEntry(
@@ -75,6 +79,9 @@ data class AppSettings(
     /** Re-apply when something else changes Private DNS. */
     val enforceAgainstExternalChange: Boolean = true,
     val tileBypassMinutes: Int = 60,
+    /** Notify when protection stays broken (or the permission is lost). */
+    val alertOnFailure: Boolean = true,
+    val onboarded: Boolean = false,
 ) {
     val protectedHost get() = if (useFamily) familyHost else filteringHost
     val filteringIsPersonal get() = filteringHost.trim().lowercase() != Defaults.FILTERING

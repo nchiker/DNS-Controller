@@ -50,17 +50,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---- trusted networks ----
-    fun addCurrentNetwork(name: String, matchBssid: Boolean, notes: String, fpMatch: Boolean = false): Boolean {
+    fun addCurrentNetwork(name: String, matchBssid: Boolean, notes: String, fpMatch: Boolean = false, profile: NetProfile = NetProfile.OFF): Boolean {
         val n = status.value.net
         val ssid = n.ssid ?: return false
         viewModelScope.launch {
-            store.setTrusted(store.trustedNow() + TrustedNetwork(UUID.randomUUID().toString(), name.ifBlank { ssid }, ssid, if (matchBssid) n.bssid else null, matchBssid && n.bssid != null, true, notes, n.fingerprint, fpMatch && n.fingerprint != null))
+            store.setTrusted(store.trustedNow() + TrustedNetwork(UUID.randomUUID().toString(), name.ifBlank { ssid }, ssid, if (matchBssid) n.bssid else null, matchBssid && n.bssid != null, true, notes, n.fingerprint, fpMatch && n.fingerprint != null, profile))
             coordinator.evaluateNow()
         }
         return true
     }
     fun saveTrusted(t: TrustedNetwork) = viewModelScope.launch { store.setTrusted(store.trustedNow().map { if (it.id == t.id) t else it }); coordinator.evaluateNow() }
     fun deleteTrusted(id: String) = viewModelScope.launch { store.setTrusted(store.trustedNow().filter { it.id != id }); coordinator.evaluateNow() }
+
+    // ---- backup (never includes the API key) ----
+    fun exportBackup(): String = app.dnscontroller.data.Backup.encode(app.dnscontroller.data.Backup.Data(settings.value, trusted.value, exceptions.value))
+    fun importBackup(text: String) = viewModelScope.launch {
+        val d = app.dnscontroller.data.Backup.decode(text) ?: run { message.value = "Not a DNS Controller file."; return@launch }
+        val cur = store.settingsNow()
+        store.setSettings(d.settings.copy(controlEnabled = cur.controlEnabled, onboarded = true))
+        store.setTrusted(d.trusted); store.setExceptions(d.exceptions); coordinator.evaluateNow()
+        message.value = "Imported ${d.trusted.size} networks, ${d.exceptions.size} sites."
+    }
 
     // ---- exceptions ----
     fun addException(domain: String, sub: Boolean, desc: String): Boolean {

@@ -70,7 +70,8 @@ class NetworkReader(private val ctx: Context) {
         val raw = la.address.address
         var bits = la.prefixLength; val net = raw.copyOf()
         for (i in net.indices) { val keep = minOf(8, maxOf(0, bits)); net[i] = (net[i].toInt() and (0xFF shl (8 - keep)) and 0xFF).toByte(); bits -= 8 }
-        return "gw=$gw;net=" + net.joinToString(".") { (it.toInt() and 0xFF).toString() } + "/" + la.prefixLength
+        val dns = lp.dnsServers.joinToString(",") { it.hostAddress ?: "" }
+        return "gw=$gw;net=" + net.joinToString(".") { (it.toInt() and 0xFF).toString() } + "/" + la.prefixLength + ";dns=$dns;dom=${lp.domains.orEmpty()}"
     }
 
     @Suppress("DEPRECATION")

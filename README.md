@@ -105,3 +105,12 @@ Add the tile labelled **DNS** from the Quick Settings editor. Each tap cycles Au
 ## Updates
 
 Settings → Updates → **Check for updates** reads the latest release of `nchiker/DNS-Controller` on GitHub (only when you tap), downloads the `.apk`, checks it (checksum, same package, higher versionCode, same signing key) and hands it to Android's installer, which asks you to confirm. Settings and trusted networks are kept. To publish one: raise `versionCode`/`versionName` in `app/build.gradle.kts`, run `scripts/build.sh`, then `gh release create vX.Y.Z dist/dns-controller-release.apk --notes-file NOTES.md`. A debug build cannot update to a release build (different key); uninstall it first.
+
+## Extras (v0.1.0)
+- **First-run setup**: one short step at a time (DNS permission with auto-detect, Wi-Fi name, alerts, test).
+- **Failure alert**: one notification if DNS stays broken for ~25 s (Settings > Alerts). Cleared on recovery.
+- **Per-network DNS**: each trusted Wi-Fi can be Off / Filter / Family / Open.
+- **Lock to this router**: one tap on a trusted network card when connected.
+- **Widget** and **tile** (tile shows "Until HH:mm" during a bypass).
+- **Backup**: export/import networks, sites and settings (the API key is never included).
+- Not built: "sites allowed per family host" (needs a query log; conflicts with the no-analytics design).
