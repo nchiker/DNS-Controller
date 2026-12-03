@@ -54,6 +54,7 @@ class Coordinator(private val ctx: Context, val store: AppStore, private val clo
 
     private var pending: Job? = null
     private var lastDesired: DnsConfig? = null
+    private var lastApplied: DnsConfig? = null
     private val applyTimes = ArrayDeque<Long>()
     private val settleMs = 1200L
 
@@ -75,7 +76,10 @@ class Coordinator(private val ctx: Context, val store: AppStore, private val clo
         val d = PolicyEngine.decide(s, net, store.trustedNow(), ov, now)
         val perm = controller.hasPermission()
         var err: String? = null; var external = false; var conflict = false
-        val desired = d.desired
+        var desired = d.desired
+        // A VPN started while we had Private DNS off for a trusted Wi-Fi: undo our own change, leave the VPN alone.
+        if (desired == null && d.reason == Reason.VPN_EXTERNAL_DNS && lastApplied?.mode == PrivateDnsMode.OFF && controller.current()?.mode == PrivateDnsMode.OFF)
+            desired = DnsConfig.host(s.protectedHost)
         if (desired != null && perm) {
             val actualBefore = controller.current()
             val changedTarget = lastDesired == null || !lastDesired!!.sameAs(desired)
@@ -84,6 +88,7 @@ class Coordinator(private val ctx: Context, val store: AppStore, private val clo
                     applyTimes.addLast(now); while (applyTimes.isNotEmpty() && now - applyTimes.first() > 60_000) applyTimes.removeFirst()
                     if (!changedTarget && applyTimes.size > 4) conflict = true // something keeps undoing us
                     else when (val r = controller.apply(desired)) {
+                        is ApplyResult.Applied -> { lastApplied = desired; if (!changedTarget) external = true }
                         is ApplyResult.Failed -> err = r.message
                         ApplyResult.NoPermission -> {}
                         else -> if (!changedTarget) external = true
@@ -92,13 +97,14 @@ class Coordinator(private val ctx: Context, val store: AppStore, private val clo
             }
             lastDesired = desired
         } else if (desired == null) lastDesired = null
-        publish(net, d, ov, s, perm, err, external, conflict)
+        if (desired != null && desired.sameAs(controller.current())) lastApplied = desired
+        publish(net, if (desired != null && d.desired == null) Decision(desired, Reason.VPN_EXTERNAL_DNS) else d, ov, s, perm, err, external, conflict)
         // The OS needs a moment to validate a new hostname; re-read its verdict once.
         scope.launch { delay(2500); refreshOnly() }
     }
 
     private suspend fun publish(net: NetworkSnapshot, d: Decision, ov: Override?, s: AppSettings, perm: Boolean, err: String?, ext: Boolean, conflict: Boolean) {
-        val actual = if (perm || true) controller.current() else null
+        val actual = controller.current()
         val os = verifier.osState()
         val a = VerdictLogic.assurance(d.desired, actual, os, Check.UNKNOWN, Check.UNKNOWN, net.vpnActive, s.applyDuringVpn, osOnly = true)
         _status.value = Status(net, d, actual, perm, a, os, ov, s, reader.canReadWifiName(), err, ext, conflict, clock.now())

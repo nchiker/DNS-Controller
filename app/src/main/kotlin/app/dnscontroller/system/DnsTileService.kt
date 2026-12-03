@@ -18,7 +18,9 @@ class DnsTileService : TileService() {
     override fun onStartListening() { scope.launch { coordinator.evaluateNow(); render() } }
     override fun onStopListening() { scope.coroutineContext.cancelChildren() }
 
-    override fun onClick() {
+    override fun onClick() { if (isSecure) unlockAndRun { handleClick() } else handleClick() }
+
+    private fun handleClick() {
         scope.launch {
             val st = coordinator.status.value
             if (!st.permission) { openApp(); return@launch }

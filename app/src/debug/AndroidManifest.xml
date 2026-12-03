@@ -2,6 +2,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
         <!-- DEBUG BUILDS ONLY (lets adb drive the real code paths in tests). Not present in release. -->
-        <receiver android:name="app.dnscontroller.DebugReceiver" android:exported="true" />
+        <receiver android:name="app.dnscontroller.DebugReceiver" android:exported="true" android:permission="android.permission.DUMP" />
     </application>
 </manifest>

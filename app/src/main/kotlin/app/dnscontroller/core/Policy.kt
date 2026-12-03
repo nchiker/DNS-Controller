@@ -18,7 +18,7 @@ object TrustedMatcher {
         if (s.isEmpty() || s == "<unknown ssid>") {
             // Name hidden by Android: only networks that opted in to address matching can match.
             if (fingerprint.isNullOrEmpty()) return null
-            return list.firstOrNull { it.enabled && it.fpMatch && it.fingerprint == fingerprint }
+            return list.firstOrNull { it.enabled && it.fpMatch && !it.matchBssid && it.fingerprint == fingerprint }
         }
         return list.firstOrNull { t ->
             t.enabled && norm(t.ssid) == s &&

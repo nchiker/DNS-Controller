@@ -19,9 +19,13 @@ object TransportPicker {
         val vpn = nets.any { it.vpn }
         val phys = nets.filter { !it.vpn && it.internet }
         fun best(f: (Net) -> Boolean) = phys.filter(f).let { l -> l.firstOrNull { it.validated } ?: l.firstOrNull() }
+        // A Wi-Fi that is merely associated (no working internet) must not count while another network carries the traffic.
+        val wifi = best { it.wifi }; val cell = best { it.cellular }
         val t = when {
-            best { it.wifi } != null -> Transport.WIFI
-            best { it.cellular } != null -> Transport.CELLULAR
+            wifi?.validated == true -> Transport.WIFI
+            cell?.validated == true -> Transport.CELLULAR
+            wifi != null -> Transport.WIFI
+            cell != null -> Transport.CELLULAR
             phys.isNotEmpty() -> Transport.OTHER
             else -> Transport.NONE
         }
@@ -82,7 +86,8 @@ class NetworkReader(private val ctx: Context) {
 
     /** Whether Android can currently release the Wi-Fi name to us. */
     fun canReadWifiName(): Boolean {
-        return ctx.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        val granted = ctx.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        return granted && ctx.getSystemService(android.location.LocationManager::class.java).isLocationEnabled
     }
 
     fun defaultNetwork(): Network? = cm.activeNetwork

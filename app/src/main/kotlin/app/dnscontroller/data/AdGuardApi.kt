@@ -19,7 +19,7 @@ class AdGuardApi(private val base: String = "https://api.adguard-dns.io", privat
         override fun call(method: String, url: String, apiKey: String, body: String?): Resp {
             val c = URL(url).openConnection() as HttpURLConnection
             try {
-                c.requestMethod = method; c.connectTimeout = 10000; c.readTimeout = 15000
+                c.instanceFollowRedirects = false; c.requestMethod = method; c.connectTimeout = 10000; c.readTimeout = 15000
                 c.setRequestProperty("Authorization", "ApiKey $apiKey"); c.setRequestProperty("Accept", "application/json")
                 if (body != null) { c.doOutput = true; c.setRequestProperty("Content-Type", "application/json"); c.outputStream.use { it.write(body.toByteArray()) } }
                 val code = c.responseCode
@@ -45,7 +45,9 @@ class AdGuardApi(private val base: String = "https://api.adguard-dns.io", privat
         }
     }
 
-    suspend fun servers(key: String): List<Server> = withContext(Dispatchers.IO) {
+    private inline fun <T> parsing(f: () -> T): T = try { f() } catch (e: org.json.JSONException) { throw ApiException(ApiException.Kind.SERVER, "Unexpected response from AdGuard") }
+
+    suspend fun servers(key: String): List<Server> = withContext(Dispatchers.IO) { parsing {
         val out = ArrayList<Server>()
         var cursor: String? = null
         repeat(20) {
@@ -56,17 +58,19 @@ class AdGuardApi(private val base: String = "https://api.adguard-dns.io", privat
             if (cursor == null) return@withContext out
         }
         out
-    }
+    } }
 
-    suspend fun rules(key: String, serverId: String): Rules = withContext(Dispatchers.IO) {
-        val u = JSONObject(call("GET", "/oapi/v1/dns_servers/$serverId/settings", key)).getJSONObject("user_rules_settings")
+    suspend fun rules(key: String, serverId: String): Rules = withContext(Dispatchers.IO) { parsing {
+        val u = JSONObject(call("GET", "/oapi/v1/dns_servers/${enc(serverId)}/settings", key)).getJSONObject("user_rules_settings")
         val a = u.optJSONArray("rules") ?: JSONArray()
         Rules(u.optBoolean("enabled"), (0 until a.length()).map { a.getString(it) })
-    }
+    } }
+
+    private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
 
     suspend fun putRules(key: String, serverId: String, r: Rules) = withContext(Dispatchers.IO) {
         val body = JSONObject().put("user_rules_settings", JSONObject().put("enabled", r.enabled).put("rules", JSONArray(r.rules))).toString()
-        call("PUT", "/oapi/v1/dns_servers/$serverId/settings", key, body); Unit
+        call("PUT", "/oapi/v1/dns_servers/${enc(serverId)}/settings", key, body); Unit
     }
 
     data class SyncResult(val rulesPushed: Int, val verifiedHash: String)
@@ -77,10 +81,12 @@ class AdGuardApi(private val base: String = "https://api.adguard-dns.io", privat
      */
     suspend fun sync(key: String, serverId: String, entries: List<ExceptionEntry>): SyncResult {
         val cur = rules(key, serverId)
+        if (DomainRules.damagedBlock(cur.rules)) throw ApiException(ApiException.Kind.VERIFY, "The DNS Controller block in AdGuard is damaged. Remove it in the AdGuard dashboard, then sync again.")
         val merged = DomainRules.merge(cur.rules, entries)
-        putRules(key, serverId, Rules(true, merged))
+        putRules(key, serverId, Rules(cur.enabled, merged)) // never flips the account's own on/off switch
         val back = rules(key, serverId)
-        if (back.rules != merged || !back.enabled) throw ApiException(ApiException.Kind.VERIFY,
+        if (!back.enabled) throw ApiException(ApiException.Kind.VERIFY, "Custom rules are switched off in your AdGuard account. Turn them on there, then sync again.")
+        if (back.rules != merged) throw ApiException(ApiException.Kind.VERIFY,
             "AdGuard did not return the rules we sent (read-back differs). Exceptions are NOT confirmed active.")
         val mine = DomainRules.managedRules(back.rules)
         return SyncResult(mine.size, hash(mine))

@@ -48,6 +48,7 @@ class PolicyEngineTest {
         assertEquals(fpNet, TrustedMatcher.match(listOf(fpNet), null, null, "gw=1.1.1.1;net=1.1.1.0/24"))
         assertNull(TrustedMatcher.match(listOf(fpNet.copy(fpMatch = false)), null, null, "gw=1.1.1.1;net=1.1.1.0/24"))
         assertNull(TrustedMatcher.match(listOf(fpNet), null, null, "gw=2.2.2.2;net=2.2.2.0/24"))
+        assertNull(TrustedMatcher.match(listOf(fpNet.copy(matchBssid = true)), null, null, "gw=1.1.1.1;net=1.1.1.0/24")) // "this router only" is never relaxed
         // A visible, different name beats a matching fingerprint.
         assertNull(TrustedMatcher.match(listOf(fpNet), "Cafe", null, "gw=1.1.1.1;net=1.1.1.0/24"))
     }

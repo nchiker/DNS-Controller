@@ -4,15 +4,15 @@ import app.dnscontroller.core.*
 
 /** The six visually distinct states the UI must tell apart, plus the manual/unmanaged ones. */
 enum class StatusKind(val short: String, val headline: String, val healthy: Boolean, val tileDetail: String) {
-    PERMISSION_MISSING("No permission", "Permission missing", false, "Needs ADB grant"),
-    DNS_FAILURE("Failure", "DNS failure", false, "Check diagnostics"),
-    VPN_DETECTED("VPN", "VPN detected", true, "Respecting VPN"),
-    TRUSTED_WIFI("Trusted", "Trusted Wi-Fi", true, "Private DNS off"),
+    PERMISSION_MISSING("No permission", "Permission missing", false, "Setup needed"),
+    DNS_FAILURE("Failure", "DNS failure", false, "See Checks"),
+    VPN_DETECTED("VPN", "VPN detected", true, "VPN in use"),
+    TRUSTED_WIFI("Trusted", "Trusted Wi-Fi", true, "DNS off"),
     BYPASSED("Bypass", "Bypassed", true, "Unfiltered"),
     DISABLED("Off", "Private DNS off", true, "Disabled"),
     PROTECTED("Protected", "Protected", true, "Filtering"),
     PROTECTED_UNVERIFIED("Protected?", "Configured, not verified", false, "Not verified"),
-    UNMANAGED("Unmanaged", "Not managing DNS", false, "Control paused");
+    UNMANAGED("Unmanaged", "Paused", false, "Paused");
 
     companion object {
         fun of(s: Status): StatusKind {

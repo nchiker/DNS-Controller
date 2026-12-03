@@ -51,6 +51,16 @@ object DomainRules {
         return kept + block(list)
     }
 
+    /** A BEGIN marker without its END (or an END without BEGIN): merging would drop foreign rules. */
+    fun damagedBlock(existing: List<String>): Boolean {
+        var open = false
+        for (l in existing) when (l.trim()) {
+            BEGIN -> { if (open) return true; open = true }
+            END -> { if (!open) return true; open = false }
+        }
+        return open
+    }
+
     /** Rules currently in the account's managed block. */
     fun managedRules(existing: List<String>): List<String> {
         val out = ArrayList<String>(); var inBlock = false

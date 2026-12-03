@@ -8,7 +8,7 @@ import java.net.InetAddress
 import kotlin.test.*
 
 class FakeAdGuard(var rules: MutableList<String> = mutableListOf(), var failPut: Int? = null, var dropOnPut: Boolean = false, var getCode: Int = 200) : AdGuardApi.Http {
-    var enabled = false; val seenKeys = mutableListOf<String>()
+    var enabled = true; val seenKeys = mutableListOf<String>()
     override fun call(method: String, url: String, apiKey: String, body: String?): AdGuardApi.Resp {
         seenKeys += apiKey
         if (getCode != 200) return AdGuardApi.Resp(getCode, "")
@@ -67,7 +67,21 @@ class SyncAndVerifyTest {
         assertEquals(Transport.WIFI, t); assertTrue(v)
     }
     @Test fun noVpn() = assertFalse(TransportPicker.pick(listOf(TransportPicker.Net(false, true, false, true, true))).second)
-    @Test fun wifiPreferredOverCellular() = assertEquals(Transport.WIFI, TransportPicker.pick(listOf(TransportPicker.Net(false, true, false, true, true), TransportPicker.Net(true, false, false, true, false))).first)
+    @Test fun validatedWifiPreferredOverCellular() = assertEquals(Transport.WIFI, TransportPicker.pick(listOf(TransportPicker.Net(false, true, false, true, true), TransportPicker.Net(true, false, false, true, true))).first)
+    @Test fun unvalidatedWifiDoesNotCountWhenCellularWorks() = assertEquals(Transport.CELLULAR, TransportPicker.pick(listOf(TransportPicker.Net(false, true, false, true, true), TransportPicker.Net(true, false, false, true, false))).first)
+    @Test fun unvalidatedWifiAloneStillWifi() = assertEquals(Transport.WIFI, TransportPicker.pick(listOf(TransportPicker.Net(true, false, false, true, false))).first)
+    @Test fun quickModeNeedsValidatedNetwork() = assertEquals(Assurance.FAILED, VerdictLogic.assurance(host, host, OsDnsState(true, host.specifier, validated = false), Check.UNKNOWN, Check.UNKNOWN, false, false, osOnly = true))
+    @Test fun accountRulesSwitchedOffIsNotActive() = runBlocking {
+        val e = assertFailsWith<AdGuardApi.ApiException> { AdGuardApi(http = FakeAdGuard().also { it.enabled = false }).sync("K", "s1", ex) }
+        assertEquals(AdGuardApi.ApiException.Kind.VERIFY, e.kind)
+    }
+    @Test fun damagedManagedBlockAborts() = runBlocking {
+        val e = assertFailsWith<AdGuardApi.ApiException> { AdGuardApi(http = FakeAdGuard(mutableListOf("||mine^", DomainRules.BEGIN, "||x^"))).sync("K", "s1", ex) }
+        assertEquals(AdGuardApi.ApiException.Kind.VERIFY, e.kind)
+    }
+    @Test fun garbageResponseIsApiException() = runBlocking {
+        assertFailsWith<AdGuardApi.ApiException> { AdGuardApi(http = { _, _, _, _ -> AdGuardApi.Resp(200, "<html>") }).servers("K") }; Unit
+    }
     @Test fun nothingMeansNone() = assertEquals(Transport.NONE, TransportPicker.pick(emptyList()).first)
 
     // ---- persistence codecs

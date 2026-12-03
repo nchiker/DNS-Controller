@@ -16,7 +16,7 @@ enum class Check { PASS, FAIL, UNKNOWN, NA }
 data class CheckResult(val name: String, val result: Check, val detail: String)
 
 /** What the OS says about the active network's Private DNS. */
-data class OsDnsState(val privateDnsActive: Boolean, val serverName: String?)
+data class OsDnsState(val privateDnsActive: Boolean, val serverName: String?, /** Network validated by Android (includes the private DNS probe in strict mode). */ val validated: Boolean = true)
 
 /** Outcome levels. Only VERIFIED may be shown as "protection active". */
 enum class Assurance { NOT_CONFIGURED, CONFIGURED, REACHABLE, VERIFIED, FAILED, UNVERIFIABLE_VPN }
@@ -28,7 +28,7 @@ object VerdictLogic {
      */
     fun assurance(
         expected: DnsConfig?, actual: DnsConfig?, os: OsDnsState?, tls: Check, resolves: Check, vpn: Boolean, applyDuringVpn: Boolean,
-        /** Quick mode (Home): Android's own validated report is enough; it only sets the server name after a successful TLS validation. */
+        /** Quick mode (Home): Android's report AND a validated network (a mistyped or unreachable host leaves the network unvalidated). */
         osOnly: Boolean = false,
     ): Assurance {
         if (expected == null) return Assurance.NOT_CONFIGURED
@@ -38,7 +38,7 @@ object VerdictLogic {
         if (resolves == Check.FAIL || tls == Check.FAIL) return Assurance.FAILED
         val osMatches = os?.privateDnsActive == true &&
             (expected.mode != PrivateDnsMode.HOSTNAME || os.serverName.equals(expected.specifier, true))
-        if (osMatches && osOnly) return Assurance.VERIFIED
+        if (osMatches && osOnly) return if (os?.validated == true) Assurance.VERIFIED else Assurance.FAILED
         if (osMatches && tls == Check.PASS && resolves == Check.PASS) return Assurance.VERIFIED
         if (tls == Check.PASS) return Assurance.REACHABLE
         return Assurance.CONFIGURED
@@ -56,7 +56,8 @@ class Verifier(private val ctx: Context) {
     fun osState(): OsDnsState? {
         val n = cm.activeNetwork ?: return null
         val lp = cm.getLinkProperties(n) ?: return null
-        return OsDnsState(lp.isPrivateDnsActive, lp.privateDnsServerName)
+        val validated = cm.getNetworkCapabilities(n)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+        return OsDnsState(lp.isPrivateDnsActive, lp.privateDnsServerName, validated)
     }
 
     suspend fun tlsReachable(host: String, timeoutMs: Int = 4000): CheckResult = withContext(Dispatchers.IO) {
@@ -68,9 +69,9 @@ class Verifier(private val ctx: Context) {
                 val p = it.sslParameters; p.endpointIdentificationAlgorithm = "HTTPS"; it.sslParameters = p
                 it.startHandshake()
             }
-            CheckResult("DoT handshake to $host:853", Check.PASS, "TLS handshake and certificate OK")
+            CheckResult("Secure connection to $host", Check.PASS, "Certificate OK")
         } catch (e: Exception) {
-            CheckResult("DoT handshake to $host:853", Check.FAIL, e.javaClass.simpleName)
+            CheckResult("Secure connection to $host", Check.FAIL, "Could not connect")
         }
     }
 
@@ -82,29 +83,29 @@ class Verifier(private val ctx: Context) {
 
     suspend fun full(expected: DnsConfig?, actual: DnsConfig?, net: NetworkSnapshot, trustedName: String?, applyDuringVpn: Boolean): Report {
         val out = ArrayList<CheckResult>()
-        out += CheckResult("Private DNS configured", if (expected != null && expected.sameAs(actual)) Check.PASS else Check.FAIL,
-            "expected ${expected ?: "(no change)"}, system has ${actual ?: "unknown"}")
-        out += CheckResult("Current network trusted", Check.NA, trustedName?.let { "Trusted: $it" } ?: if (net.isWifi) "Not a trusted network" else "Not Wi-Fi")
-        out += CheckResult("VPN", Check.NA, if (net.vpnActive) "External VPN active" else "No VPN")
+        out += CheckResult("Private DNS set", if (expected != null && expected.sameAs(actual)) Check.PASS else Check.FAIL,
+            "Want ${expected ?: "(no change)"}, have ${actual ?: "unknown"}")
+        out += CheckResult("Network trusted", Check.NA, trustedName?.let { "Trusted: $it" } ?: if (net.isWifi) "Not trusted" else "Not Wi-Fi")
+        out += CheckResult("VPN", Check.NA, if (net.vpnActive) "On" else "Off")
         val os = osState()
-        out += CheckResult("Android reports Private DNS in use",
+        out += CheckResult("Android confirms Private DNS",
             when { os == null -> Check.UNKNOWN; os.privateDnsActive -> Check.PASS; else -> Check.FAIL },
-            os?.let { "active=${it.privateDnsActive}, server=${it.serverName ?: "-"}" } ?: "no active network")
+            os?.let { "Active: ${if (it.privateDnsActive) "yes" else "no"}, server ${it.serverName ?: "-"}" } ?: "no active network")
         var tls = Check.NA; var res = Check.NA
         val host = expected?.takeIf { it.mode == PrivateDnsMode.HOSTNAME }?.specifier
         if (host != null) { val r = tlsReachable(host); out += r; tls = r.result }
         val (a, why) = resolve("example.com")
         res = if (a != null) Check.PASS else Check.FAIL
-        out += CheckResult("DNS resolution (example.com)", res, if (a != null) a.joinToString { it.hostAddress ?: "?" } else why)
+        out += CheckResult("Lookup works (example.com)", res, if (a != null) a.joinToString { it.hostAddress ?: "?" } else why)
         // Filtering probe: only meaningful when we expect filtering.
-        out += CheckResult("Filtering probe (ad.doubleclick.net)", Check.UNKNOWN, "informational").let {
+        out += CheckResult("Ad-blocking test", Check.UNKNOWN, "informational").let {
             val (ad, w) = resolve("ad.doubleclick.net")
             val blocked = VerdictLogic.looksBlocked(ad)
             it.copy(result = if (host != null && host.equals(app.dnscontroller.core.Defaults.UNFILTERED, true)) Check.NA else if (blocked) Check.PASS else Check.UNKNOWN,
-                detail = if (blocked) "blocked/unspecified (${ad?.joinToString { a2 -> a2.hostAddress ?: "?" } ?: w}); consistent with filtering" else "resolved normally; this hostname may not filter this domain")
+                detail = if (blocked) "Ad blocked (consistent with filtering)" else "Ad not blocked (this server may not block it)")
         }
-        if (net.vpnActive) out += CheckResult("VPN DNS conflict", if (os?.privateDnsActive == true) Check.PASS else Check.UNKNOWN,
-            if (applyDuringVpn) "Private DNS applied during VPN; the VPN's own DNS may still take precedence" else "Respecting the VPN's DNS; AdGuard cannot be verified")
+        if (net.vpnActive) out += CheckResult("VPN and DNS", if (os?.privateDnsActive == true) Check.PASS else Check.UNKNOWN,
+            if (applyDuringVpn) "Applied, but VPN DNS may win" else "VPN DNS used; AdGuard can't be verified")
         return Report(out, VerdictLogic.assurance(expected, actual, os, tls, res, net.vpnActive, applyDuringVpn))
     }
 }

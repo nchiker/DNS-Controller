@@ -35,9 +35,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setMode(m: OperatingMode, durMs: Long? = null) = viewModelScope.launch { coordinator.setMode(m, durMs) }
     fun restoreOriginal() = viewModelScope.launch {
         message.value = when (val r = coordinator.restoreOriginal()) {
-            ApplyResult.Applied -> "Original Private DNS settings restored. DNS Controller is now paused."
-            ApplyResult.Unchanged -> "Nothing to restore: no original settings were saved. Control is paused."
-            ApplyResult.NoPermission -> "Cannot restore: WRITE_SECURE_SETTINGS is missing."
+            ApplyResult.Applied -> "Original restored. App paused."
+            ApplyResult.Unchanged -> "Nothing saved to restore. App paused."
+            ApplyResult.NoPermission -> "Can't restore: setup permission missing."
             is ApplyResult.Failed -> "Restore failed: ${r.message}"
         }
     }
@@ -75,37 +75,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val have = store.exceptionsNow().map { it.domain to it.includeSubdomains }.toSet()
         val fresh = ok.filter { (it.domain to it.includeSubdomains) !in have }
         store.setExceptions(store.exceptionsNow() + fresh)
-        message.value = "Imported ${fresh.size} domain(s)" + (if (bad.isNotEmpty()) "; ${bad.size} invalid line(s) skipped: ${bad.take(3).joinToString()}" else "")
+        message.value = "Imported ${fresh.size}." + (if (bad.isNotEmpty()) " Skipped ${bad.size} invalid." else "")
     }
     fun exportRulesText(): String = DomainRules.rules(exceptions.value).joinToString("\n")
 
     // ---- AdGuard sync ----
-    fun saveApiKey(k: String) = viewModelScope.launch { store.setApiKey(k); message.value = "API key saved (encrypted with the Android Keystore)." }
+    fun saveApiKey(k: String) = viewModelScope.launch { store.setApiKey(k); message.value = "Key saved." }
     fun clearApiKey() = viewModelScope.launch { store.setApiKey(null); servers.value = emptyList(); store.setSync(SyncState()); message.value = "API key removed." }
 
     fun loadServers() = viewModelScope.launch {
-        val key = store.apiKey() ?: run { message.value = "Enter an API key first."; return@launch }
+        val key = store.apiKey() ?: run { message.value = "Add an API key first."; return@launch }
         busy.value = true
         message.value = try {
             val l = api.servers(key); servers.value = l
             val cur = store.sync.first()
             if (cur.serverId.isEmpty() && l.size == 1) store.setSync(cur.copy(serverId = l[0].id, serverName = l[0].name))
-            "Connected. ${l.size} DNS server(s) found."
-        } catch (e: AdGuardApi.ApiException) { e.message } finally { busy.value = false }
+            "Connected. ${l.size} server(s)."
+        } catch (e: AdGuardApi.ApiException) { e.message } catch (e: Exception) { "Unexpected error" } finally { busy.value = false }
     }
     fun chooseServer(s: AdGuardApi.Server) = viewModelScope.launch { store.setSync(store.sync.first().copy(serverId = s.id, serverName = s.name, verifiedHash = "")) }
 
     fun syncNow() = viewModelScope.launch {
-        val key = store.apiKey() ?: run { message.value = "Enter an API key first."; return@launch }
+        val key = store.apiKey() ?: run { message.value = "Add an API key first."; return@launch }
         val cur = store.sync.first()
-        if (cur.serverId.isEmpty()) { message.value = "Choose a DNS server first."; return@launch }
+        if (cur.serverId.isEmpty()) { message.value = "Pick a server first."; return@launch }
         busy.value = true
         try {
             val r = api.sync(key, cur.serverId, store.exceptionsNow())
             store.setSync(cur.copy(lastSyncAt = System.currentTimeMillis(), verifiedHash = r.verifiedHash, lastError = ""))
-            message.value = "Synced and verified: ${r.rulesPushed} rule(s) read back from AdGuard."
-        } catch (e: AdGuardApi.ApiException) {
-            store.setSync(cur.copy(lastError = e.message.orEmpty(), verifiedHash = "")); message.value = "Sync failed: ${e.message}"
+            message.value = "Synced. ${r.rulesPushed} rules confirmed by AdGuard."
+        } catch (e: Exception) {
+            val msg = (e as? AdGuardApi.ApiException)?.message ?: "Unexpected error"
+            store.setSync(cur.copy(lastError = msg, verifiedHash = "")); message.value = "Sync failed: $msg"
         } finally { busy.value = false }
     }
 
