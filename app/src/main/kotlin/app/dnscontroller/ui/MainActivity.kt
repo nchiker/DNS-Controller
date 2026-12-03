@@ -192,12 +192,7 @@ private fun modeText(st: Status): String = when (st.override?.mode ?: OperatingM
     OperatingMode.AUTOMATIC -> "Automatic"; OperatingMode.PROTECTED -> "Protected (manual)"
     OperatingMode.BYPASS -> "Bypass (manual)"; OperatingMode.DISABLED -> "DNS off (manual)"
 }
-private fun providerName(c: DnsConfig, s: AppSettings) = when {
-    c.mode != PrivateDnsMode.HOSTNAME -> "None"
-    c.specifier.equals(s.unfilteredHost, true) -> "AdGuard non-filtering"
-    c.specifier.equals(s.familyHost, true) -> "AdGuard family"
-    s.filteringIsPersonal -> "AdGuard personal (${c.specifier})" else -> "AdGuard filtering"
-}
+private fun providerName(c: DnsConfig, s: AppSettings) = if (c.mode != PrivateDnsMode.HOSTNAME) "None" else Providers.label(c.specifier.orEmpty(), s)
 
 @Composable private fun InfoRow(k: String, v: String) = Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
     Text(k, color = MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.width(12.dp)); Text(v, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f, false))
@@ -321,7 +316,7 @@ private fun profileText(p: NetProfile) = when (p) { NetProfile.OFF -> "DNS off (
             ExceptionState.NOT_SYNCED -> "Not active: not synced yet." to false
             ExceptionState.OUT_OF_DATE -> "Not active: list changed since last sync." to false
             ExceptionState.FAILED -> "Not active: sync failed (${sync.lastError})." to false
-            ExceptionState.SYNCED_PUBLIC_HOST -> "Not active: public AdGuard hostname ignores your rules. Set your personal one in Settings." to false
+            ExceptionState.SYNCED_PUBLIC_HOST -> "Not active: this public hostname ignores your rules. Use your personal AdGuard hostname (Settings > Custom)." to false
             ExceptionState.ACTIVE -> "Active: confirmed by AdGuard (${DateUtils.getRelativeTimeSpanString(sync.lastSyncAt)})." to true
         }
         ElevatedCard { Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -411,12 +406,22 @@ private fun profileText(p: NetProfile) = when (p) { NetProfile.OFF -> "DNS off (
         u?.let { vm.importBackup(ctx.contentResolver.openInputStream(it)?.bufferedReader()?.use { r -> r.readText() }.orEmpty()) } }
     Page {
         Text("Settings", style = MaterialTheme.typography.headlineSmall)
-        Section("DNS provider", s.filteringHost) {
-            HostField("Filtering host (or your personal one)", s.filteringHost) { h -> vm.updateSettings { it.copy(filteringHost = h) } }
-            HostField("Bypass host", s.unfilteredHost) { h -> vm.updateSettings { it.copy(unfilteredHost = h) } }
-            HostField("Family host", s.familyHost) { h -> vm.updateSettings { it.copy(familyHost = h) } }
+        val preset = Providers.detect(s)
+        var custom by rememberSaveable { mutableStateOf(false) }
+        val showCustom = custom || preset == null
+        Section("DNS provider", preset?.name ?: "Custom") {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Providers.all.forEach { p -> FilterChip(!showCustom && preset == p, { custom = false; vm.updateSettings { Providers.apply(it, p) } }, { Text(p.name, maxLines = 1, softWrap = false) }) }
+                FilterChip(showCustom, { custom = true }, { Text("Custom", maxLines = 1, softWrap = false) })
+            }
+            if (!showCustom && preset != null) Text(preset.note, style = MaterialTheme.typography.bodySmall)
+            if (showCustom) {
+                HostField("Filtering host (or your personal one)", s.filteringHost) { h -> vm.updateSettings { it.copy(filteringHost = h) } }
+                HostField("Bypass host", s.unfilteredHost) { h -> vm.updateSettings { it.copy(unfilteredHost = h) } }
+                HostField("Family host", s.familyHost) { h -> vm.updateSettings { it.copy(familyHost = h) } }
+                Text("Your exceptions need your personal AdGuard hostname. Public ones ignore them.", style = MaterialTheme.typography.bodySmall)
+            }
             ToggleRow("Use Family instead of Filtering", s.useFamily) { v -> vm.updateSettings { it.copy(useFamily = v) } }
-            Text("Your exceptions need your personal hostname. Public ones ignore them.", style = MaterialTheme.typography.bodySmall)
         }
         Section("Behaviour", "Undo, VPN, tile") {
             ToggleRow("Undo changes by other apps", s.enforceAgainstExternalChange) { v -> vm.updateSettings { it.copy(enforceAgainstExternalChange = v) } }

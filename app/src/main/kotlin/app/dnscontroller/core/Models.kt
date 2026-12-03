@@ -84,7 +84,7 @@ data class AppSettings(
     val onboarded: Boolean = false,
 ) {
     val protectedHost get() = if (useFamily) familyHost else filteringHost
-    val filteringIsPersonal get() = filteringHost.trim().lowercase() != Defaults.FILTERING
+    val filteringIsPersonal get() = Providers.isAdGuard(filteringHost) && filteringHost.trim().lowercase() != Defaults.FILTERING
 }
 
 object Defaults {

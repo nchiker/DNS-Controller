@@ -114,3 +114,9 @@ Accepted and documented: name-only trust is spoofable by a network with the same
 - Export/import: wrote `dns-controller-backup.json` via the system picker (no API key in it); deleted the network, imported the file, network restored. Pass.
 - Layout bug found by the owner: the "Open" profile chip wrapped mid-word. Fixed (chips now wrap whole; label "Bypass"), checked on the phone.
 - Not run: widget on the home screen, AdGuard sync (no API key), reboot, VPN, cellular.
+
+## Provider presets (Pixel 4a, 2026-12-03, v0.1.3)
+- Settings > DNS provider: AdGuard / Control D / Custom chips; host fields only under Custom. Control D hostnames from docs.controld.com/docs/free-dns (p2 filtering, p0 unfiltered, family).
+- Control D preset in Protected mode: Android validated `p2.freedns.controld.com`; Home showed "Control D filtering", "Verified by Android". Pass. p0 and family not exercised on a device.
+- Exceptions status no longer calls a Control D host "public AdGuard" (personal-host check is AdGuard-only; unit tested).
+- 4a restored to `dns.adguard.com` afterwards.
