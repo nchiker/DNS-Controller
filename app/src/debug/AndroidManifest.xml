@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- DEBUG BUILDS ONLY (lets adb drive the real code paths in tests). Not present in release. -->
+        <receiver android:name="app.dnscontroller.DebugReceiver" android:exported="true" />
+    </application>
+</manifest>
