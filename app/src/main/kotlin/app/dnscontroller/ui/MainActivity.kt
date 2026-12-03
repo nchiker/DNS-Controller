@@ -514,7 +514,6 @@ private fun profileText(p: NetProfile) = when (p) { NetProfile.OFF -> "DNS off (
     val ctx = LocalContext.current
     val up = (ctx.applicationContext as app.dnscontroller.DnsApp).updater
     val st = up.state
-    Text("Updates", style = MaterialTheme.typography.titleMedium)
     Text("Version ${up.installedVersion}")
     when (st) {
         is app.dnscontroller.update.UpdateState.Idle -> OutlinedButton({ up.check() }) { Text("Check for updates") }
