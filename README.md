@@ -116,7 +116,7 @@ Add the tile labelled **DNS** from the Quick Settings editor. Each tap cycles Au
 
 ## Version
 
-Current release: 0.1.5 (`versionName`; `versionCode` 6), set in `app/build.gradle.kts`. Every version and its notes are on the [Releases](https://github.com/nchiker/DNS-Controller/releases) page. The repository has no licence file yet.
+The current version and every earlier one, with notes, are on the [Releases](https://github.com/nchiker/DNS-Controller/releases) page. The repository has no licence file yet.
 
 ## Updates
 
