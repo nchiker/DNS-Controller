@@ -120,3 +120,7 @@ Accepted and documented: name-only trust is spoofable by a network with the same
 - Control D preset in Protected mode: Android validated `p2.freedns.controld.com`; Home showed "Control D filtering", "Verified by Android". Pass. p0 and family not exercised on a device.
 - Exceptions status no longer calls a Control D host "public AdGuard" (personal-host check is AdGuard-only; unit tested).
 - 4a restored to `dns.adguard.com` afterwards.
+
+## Checks wording and Home trim (v0.1.4, 2026-12-03)
+- Owner found Checks showed "Configured only, not verified" and "want off, have off" on a trusted Wi-Fi where DNS is intentionally off. Now: "DNS is off here, as intended. Nothing to verify.", "Private DNS as planned: Planned: off. Now: off.", "Private DNS is off". Verified on the 10a. Summary names the provider (Control D / AdGuard) instead of always AdGuard.
+- Home with the DNS permission missing now shows only the status, one setup card and the Network row. Not yet checked on a device (needs the permission revoked on a test phone).

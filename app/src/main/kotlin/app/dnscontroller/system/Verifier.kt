@@ -84,12 +84,17 @@ class Verifier(private val ctx: Context) {
 
     suspend fun full(expected: DnsConfig?, actual: DnsConfig?, net: NetworkSnapshot, trustedName: String?, applyDuringVpn: Boolean): Report {
         val out = ArrayList<CheckResult>()
-        out += CheckResult("Private DNS set", if (expected != null && expected.sameAs(actual)) Check.PASS else Check.FAIL,
-            "Want ${expected ?: "(no change)"}, have ${actual ?: "unknown"}")
+        fun plain(c: DnsConfig?) = when (c?.mode) { null -> "unknown"; PrivateDnsMode.OFF -> "off"; PrivateDnsMode.OPPORTUNISTIC -> "automatic"; PrivateDnsMode.HOSTNAME -> c.specifier ?: "?" }
+        out += CheckResult("Private DNS as planned", if (expected != null && expected.sameAs(actual)) Check.PASS else Check.FAIL,
+            if (expected == null) "No change planned. Now: ${plain(actual)}." else "Planned: ${plain(expected)}. Now: ${plain(actual)}.")
         out += CheckResult("Network trusted", Check.NA, trustedName?.let { "Trusted: $it" } ?: if (net.isWifi) "Not trusted" else "Not Wi-Fi")
         out += CheckResult("VPN", Check.NA, if (net.vpnActive) "On" else "Off")
         val os = osState()
-        out += CheckResult("Android confirms Private DNS",
+        if (expected?.mode == PrivateDnsMode.OFF) {
+            // Intended "off": nothing to confirm; only a surprise (Android says it IS active) is a problem.
+            out += CheckResult("Private DNS is off", when { os == null -> Check.UNKNOWN; os.privateDnsActive -> Check.FAIL; else -> Check.PASS },
+                if (os?.privateDnsActive == true) "Android reports it active (server ${os.serverName ?: "-"})" else "Off, as intended here")
+        } else out += CheckResult("Android confirms Private DNS",
             when { os == null -> Check.UNKNOWN; os.privateDnsActive -> Check.PASS; else -> Check.FAIL },
             os?.let { "Active: ${if (it.privateDnsActive) "yes" else "no"}, server ${it.serverName ?: "-"}" } ?: "no active network")
         var tls = Check.NA; var res = Check.NA
@@ -103,7 +108,7 @@ class Verifier(private val ctx: Context) {
             val (ad, w) = resolve("ad.doubleclick.net")
             val blocked = VerdictLogic.looksBlocked(ad)
             it.copy(result = if (host != null && host.equals(app.dnscontroller.core.Defaults.UNFILTERED, true)) Check.NA else if (blocked) Check.PASS else Check.UNKNOWN,
-                detail = if (blocked) "Ad blocked (consistent with filtering)" else "Ad not blocked (this server may not block it)")
+                detail = if (host == null) (if (blocked) "Ad blocked by this network's own DNS" else "Ad not blocked by this network's DNS") else if (blocked) "Ad blocked (consistent with filtering)" else "Ad not blocked (this server may not block it)")
         }
         if (net.vpnActive) out += CheckResult("VPN and DNS", if (os?.privateDnsActive == true) Check.PASS else Check.UNKNOWN,
             if (applyDuringVpn) "Applied, but VPN DNS may win" else "VPN DNS used; AdGuard can't be verified")

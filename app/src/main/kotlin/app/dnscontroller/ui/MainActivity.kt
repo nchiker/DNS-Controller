@@ -148,7 +148,7 @@ private fun dnsText(c: DnsConfig?) = when (c?.mode) {
                 if (st.externalChange) Text("Private DNS was changed outside this app.")
             }
         }
-        if (!st.permission) PermissionHelp()
+        if (!st.permission) { PermissionHelp(); InfoRow("Network", netText(st.net)); return@Page }  // nothing else is usable yet
         InfoRow("Mode", modeText(st))
         InfoRow("Network", netText(st.net))
         InfoRow("Private DNS now", dnsText(st.actual))
@@ -214,10 +214,9 @@ private fun providerName(c: DnsConfig, s: AppSettings) = if (c.mode != PrivateDn
     val ctx = LocalContext.current
     val cmd = "adb shell pm grant ${ctx.packageName} android.permission.WRITE_SECURE_SETTINGS"
     ElevatedCard { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Setup needed", fontWeight = FontWeight.Bold)
-        Text("Setup needed once. With USB debugging on, run this on a computer:")
+        Text("Allow DNS changes", fontWeight = FontWeight.Bold)
+        Text("Once, from a computer with USB debugging on:")
         Text(cmd, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
-        Text("Then return here.")
         OutlinedButton({ copy(ctx, cmd) }) { Text("Copy command") }
     } }
 }
@@ -363,15 +362,18 @@ private fun profileText(p: NetProfile) = when (p) { NetProfile.OFF -> "DNS off (
     LaunchedEffect(Unit) { vm.runDiagnostics() }
     Page {
         Text("Checks", style = MaterialTheme.typography.headlineSmall)
-        Text("Configured = set. Verified = Android confirms it, and a test lookup works.")
+        Text("Verified = Android confirms the DNS in use and a test lookup works.")
         Button({ vm.runDiagnostics() }, Modifier.fillMaxWidth().heightIn(min = 56.dp), enabled = !busy) { Text(if (busy) "Running…" else "Run checks") }
         rep?.let { r ->
-            ElevatedCard { Text(when (r.assurance) {
-                Assurance.VERIFIED -> "Verified: Android confirms AdGuard."
+            val want = st.decision?.desired
+            val offIntended = want?.mode == PrivateDnsMode.OFF && r.checks.firstOrNull()?.result == Check.PASS && r.checks.any { it.name == "Private DNS is off" && it.result == Check.PASS }
+            val who = want?.specifier?.let { Providers.brand(it) } ?: "your DNS"
+            ElevatedCard { Text(if (offIntended) "DNS is off here, as intended. Nothing to verify." else when (r.assurance) {
+                Assurance.VERIFIED -> "Verified: Android confirms $who."
                 Assurance.REACHABLE -> "Reachable: not confirmed in use."
                 Assurance.CONFIGURED -> "Configured only, not verified."
                 Assurance.FAILED -> "Failed: a check failed."
-                Assurance.UNVERIFIABLE_VPN -> "VPN active: AdGuard can't be verified."
+                Assurance.UNVERIFIABLE_VPN -> "VPN active: $who can't be verified."
                 Assurance.NOT_CONFIGURED -> "Not set as intended." }, Modifier.padding(12.dp), fontWeight = FontWeight.Bold) }
             r.checks.forEach { c -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                 Icon(when (c.result) { Check.PASS -> Icons.Default.CheckCircle; Check.FAIL -> Icons.Default.Cancel; Check.UNKNOWN -> Icons.Default.HelpOutline; Check.NA -> Icons.Default.Info }, c.result.name, Modifier.size(22.dp))
