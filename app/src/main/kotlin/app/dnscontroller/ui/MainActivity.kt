@@ -267,6 +267,7 @@ private fun copy(ctx: Context, text: String) { ctx.getSystemService(ClipboardMan
 
 private fun profileText(p: NetProfile) = when (p) { NetProfile.OFF -> "DNS off (trusted)"; NetProfile.FILTERING -> "Filtering"; NetProfile.FAMILY -> "Family filter"; NetProfile.UNFILTERED -> "Unfiltered" }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable private fun NetworkDialog(title: String, t: TrustedNetwork?, canBssid: Boolean, onDismiss: () -> Unit, canFp: Boolean = false, onDelete: (() -> Unit)? = null, onOk: (String, Boolean, String, Boolean, NetProfile) -> Unit) {
     var name by remember { mutableStateOf(t?.name ?: "") }
     var bssid by remember { mutableStateOf(t?.matchBssid ?: false) }
@@ -280,9 +281,9 @@ private fun profileText(p: NetProfile) = when (p) { NetProfile.OFF -> "DNS off (
         text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true)
             Text("DNS on this network")
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(NetProfile.OFF to "Off", NetProfile.FILTERING to "Filter", NetProfile.FAMILY to "Family", NetProfile.UNFILTERED to "Open").forEach { (p, l) ->
-                    FilterChip(pf == p, { pf = p }, { Text(l) }) }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                listOf(NetProfile.OFF to "Off", NetProfile.FILTERING to "Filter", NetProfile.FAMILY to "Family", NetProfile.UNFILTERED to "Bypass").forEach { (p, l) ->
+                    FilterChip(pf == p, { pf = p }, { Text(l, maxLines = 1, softWrap = false) }) }
             }
             TextButton({ more = !more }) { Text(if (more) "Fewer options" else "More options") }
             if (more) {

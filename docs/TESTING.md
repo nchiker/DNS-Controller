@@ -108,3 +108,9 @@ Accepted and documented: name-only trust is spoofable by a network with the same
 - Failure alert: mistyped host -> notification after ~25 s; fixing the host cleared it. This found a bug (quick check showed "not verified" instead of failure when Android reports PrivateDnsBroken); fixed and unit tested.
 - Not run: widget on the home screen (registered, not placed), export/import via the file picker, reboot/VPN/cellular.
 - Phone restored to `dns.adguard.com` afterwards.
+
+## Updater, backup and layout checks (Pixel 4a, 2026-12-03)
+- Updater: release 0.1.0 -> 0.1.1 from inside the app (check, download, checksum + signature, Android confirm, Play Protect "Install without scanning"). Permission and DNS setting kept. Pass.
+- Export/import: wrote `dns-controller-backup.json` via the system picker (no API key in it); deleted the network, imported the file, network restored. Pass.
+- Layout bug found by the owner: the "Open" profile chip wrapped mid-word. Fixed (chips now wrap whole; label "Bypass"), checked on the phone.
+- Not run: widget on the home screen, AdGuard sync (no API key), reboot, VPN, cellular.
