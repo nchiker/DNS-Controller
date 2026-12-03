@@ -79,7 +79,7 @@ Set up before the plan: install (`scripts/install.sh debug <serial>`), grant the
 | 1 | Cellular to trusted Wi-Fi | Turn Wi-Fi off, use mobile data, check state. Then turn Wi-Fi on and connect to the trusted network. | After: `hostname` / `dns.adguard-dns.com` on cellular; `off` on trusted Wi-Fi | Not run (no cellular on test phone). Unit tests cover it. |
 | 2 | Trusted Wi-Fi to cellular | Reverse of 1: disconnect Wi-Fi with mobile data on. | `hostname` / `dns.adguard-dns.com` | Not run (no cellular). Unit tests cover it. |
 | 3 | Trusted to untrusted Wi-Fi | On the trusted network, open Networks, switch off the trust entry. Wait a few seconds. | `hostname` / `dns.adguard-dns.com` | Passed |
-| 4 | Untrusted to trusted Wi-Fi | On an untrusted Wi-Fi, Networks > Trust current network (or switch the entry back on). Wait a few seconds. | `off` | Not recorded as run. Same code path as the Wi-Fi on/off result. Owner to run. |
+| 4 | Untrusted to trusted Wi-Fi | On an untrusted Wi-Fi, Networks > Trust current network (or switch the entry back on). Wait a few seconds. | `off` | Passed: trusting the current network switched `hostname` to `off`; Wi-Fi off/on in the background returned to `off` (address match). |
 | 5 | VPN on | Install and connect any VPN app. Wait a few seconds. Expect Home to show "VPN detected (not touched)". | Unchanged from before the VPN | Not run (no VPN app). Owner to run. |
 | 6 | VPN off | Disconnect the VPN. Wait a few seconds. | Policy for the current network (see 1 to 4) | Not run. Owner to run. |
 | 7 | Reboot | `adb -s <serial> reboot`, unlock the phone, wait 30 s, read the state. | Policy for the current network | Not run (see reason above). Owner to run. |

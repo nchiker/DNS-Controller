@@ -28,7 +28,7 @@ Then reopen the app. The card updates by itself. The app cannot ask for this per
 
 **`Grant did not stick`.** Some phones (Xiaomi and others) need "USB debugging (Security settings)" turned on in Developer options. Turn it on, then run the script again.
 
-**Permission was revoked, or a reinstall removed it.** Run the grant script again. A plain reinstall with `install.sh` runs it for you.
+**Permission was revoked, or a reinstall removed it.** Run the grant script again. `scripts/install.sh` runs it after each install.
 
 ## Network and Wi-Fi name
 
@@ -46,7 +46,7 @@ Then reopen the app. The card updates by itself. The app cannot ask for this per
 
 **Home says "Configured, not verified" or "Protected?".** The app wrote the setting, but Android does not yet report the hostname as active. Wait a few seconds, or run Checks. Configured alone is never shown as protection active.
 
-**Checks says FAILED or "Configured as intended" is missing.** Read the individual lines. A failed DoT handshake means port 853 to the hostname is blocked on this network (try another network, or check a firewall or a router that blocks DNS-over-TLS). A failed lookup means DNS is not working.
+**Checks shows FAILED, or a line says "Not configured as intended".** Read the individual lines. A failed DoT handshake usually means TCP port 853 to the hostname is blocked on this network (try another network, or check a firewall or router that blocks DNS-over-TLS). A failed lookup means DNS is not working.
 
 **Status says "DNS failure".** Either the last write failed (the message is shown), the system does not match the expected setting, or the app detected a conflict: another app keeps changing Private DNS, so the app stopped re-applying after more than four writes in 60 seconds. Check other DNS or security apps on the phone.
 
@@ -69,7 +69,7 @@ Then reopen the app. The card updates by itself. The app cannot ask for this per
 
 **Sites says "Not active: not synced yet", "list changed since the last verified sync", or "last sync failed".** Only a verified sync counts. Tap Sync to AdGuard after every change.
 
-**Sites says "synced" but not "active".** Exceptions are active only if the filtering hostname in Settings is your own personal AdGuard hostname. The public hostnames (`dns.adguard-dns.com`, etc.) do not apply account rules. Enter your personal hostname as the filtering hostname.
+**Sites says "Synced to your account, but you use a public AdGuard hostname".** Exceptions are active only if the filtering hostname in Settings is your own personal AdGuard hostname. The public hostnames (`dns.adguard-dns.com`, etc.) do not apply account rules. Enter your personal hostname as the filtering hostname.
 
 **Import shows invalid lines.** Each line must be a plain domain (`example.com`) or an `@@||domain^` / `@@|domain^` rule. No `http://`, paths, `*`, IP addresses, or numeric TLDs.
 
@@ -77,7 +77,7 @@ Then reopen the app. The card updates by itself. The app cannot ask for this per
 
 **Tapping the tile opens the app instead of changing the mode.** The permission is missing. See the permission section above.
 
-**The tile does not appear.** Add it from the Quick Settings editor (the pencil or "Edit" control), it is labelled **DNS**.
+**The tile does not appear.** Add it from Android's Quick Settings editor. It is labelled **DNS**.
 
 ## Android limitations
 
@@ -99,14 +99,8 @@ adb -s <serial> shell settings get global private_dns_specifier
 adb -s <serial> shell dumpsys package app.dnscontroller | grep WRITE_SECURE_SETTINGS
 ```
 
-`null` for the mode means the setting was never set (Android then uses opportunistic mode). Do not edit these values by hand while the app is running. The app will re-apply its own choice, or pause if you use Restore original settings first.
+`null` for the mode means the setting was never set (Android then treats it as opportunistic). If you change these values by hand while the app is running, the app puts its own setting back when "Re-apply if another app changes Private DNS" is on. To stop that, turn the option off or use Restore original settings first.
 
-## Getting a log
+## Getting help
 
-The app does not write a log file. Use logcat and filter on the package:
-
-```sh
-adb -s <serial> logcat --pid=$(adb -s <serial> shell pidof app.dnscontroller)
-```
-
-Errors are shown in the app (the status line and the Checks report). The Checks report contains no API keys and no Wi-Fi names, so it is safe to copy when asking for help.
+The source contains no logging calls, so logcat shows only Android's own messages. Errors appear in the app: the status line on Home and the Checks report. The Checks report contains no API keys and no Wi-Fi names, so it is safe to copy when asking for help.
